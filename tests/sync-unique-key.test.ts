@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseUniqueKey, uniqueKeyOf, fkFieldToTable } from '../electron/main/sync/uniqueKey'
+import { caseNumberLookupValues, parseUniqueKey, uniqueKeyOf, fkFieldToTable } from '../electron/main/sync/uniqueKey'
 
 describe('unique key parser', () => {
   it('reads a single Postgres Key pair', () => {
@@ -30,5 +30,11 @@ describe('unique key parser', () => {
   it('maps fk fields to parent tables', () => {
     expect(fkFieldToTable('role_id')).toBe('roles')
     expect(fkFieldToTable('case_type_id')).toBe('case_types')
+  })
+
+  it('expands program-code variants for case_number lookup', () => {
+    expect(caseNumberLookupValues('CS-06765')).toEqual(
+      expect.arrayContaining(['CS-06765', '6765', 'CS-6765'])
+    )
   })
 })

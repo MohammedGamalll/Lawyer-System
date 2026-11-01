@@ -11,7 +11,7 @@ import { FULL_PULL_FLAG, hasIncompletePull } from './pull'
 import { listQueue, pendingCount, removeQueueItem, enqueueIfAbsent, enqueueParentSnapshot, pkColumn, deferQueueItem } from './queue'
 import { emitSyncStatus } from './status'
 import { withTimeout } from './timeout'
-import { fkFieldToTable, uniqueKeyOf } from './uniqueKey'
+import { caseNumberLookupValues, fkFieldToTable, uniqueKeyOf } from './uniqueKey'
 
 const NUMBER_COL: Record<string, string> = {
   clients: 'client_number',
@@ -62,13 +62,24 @@ const FK_PARENT: Record<string, { table: string; field: string }> = {
 type Sb = NonNullable<ReturnType<typeof getSupabase>>
 
 async function findRemoteId(sb: Sb, table: string, key: { columns: string[]; values: string[] }): Promise<string | null> {
-  let query = sb.from(table).select('id')
-  for (let i = 0; i < key.columns.length; i += 1) {
-    query = query.eq(key.columns[i], key.values[i])
+  const tryEq = async (columns: string[], values: string[]) => {
+    let query = sb.from(table).select('id')
+    for (let i = 0; i < columns.length; i += 1) {
+      query = query.eq(columns[i], values[i])
+    }
+    const { data, error } = await withTimeout(query.maybeSingle())
+    if (error || !data || data.id == null) return null
+    return String(data.id)
   }
-  const { data, error } = await withTimeout(query.maybeSingle())
-  if (error || !data || data.id == null) return null
-  return String(data.id)
+  const hit = await tryEq(key.columns, key.values)
+  if (hit) return hit
+  if (table !== 'cases' || key.columns.length !== 1 || key.columns[0] !== 'case_number') return null
+  for (const value of caseNumberLookupValues(key.values[0])) {
+    if (value === key.values[0]) continue
+    const again = await tryEq(['case_number'], [value])
+    if (again) return again
+  }
+  return null
 }
 
 async function remoteHasId(sb: Sb, table: string, id: string): Promise<boolean> {
@@ -94,20 +105,23 @@ async function resolveIdentityConflict(
   return omitLocalOnly(row || { ...payload, [pk]: remoteId })
 }
 
-async function dropIfAlreadyRemote(
+async function adoptAndUpsertIfRemote(
   sb: Sb,
   table: string,
   payload: Record<string, unknown>,
   localId: string,
   errorMessage = ''
 ): Promise<boolean> {
-  if (await remoteHasId(sb, table, localId)) return true
-  const key = uniqueKeyOf(table, payload, errorMessage)
-  if (!key) return false
-  const remoteId = await findRemoteId(sb, table, key)
-  if (!remoteId) return false
-  adoptRemoteId(table, localId, remoteId)
-  return true
+  let targetId = localId
+  if (!(await remoteHasId(sb, table, localId))) {
+    const remapped = await resolveIdentityConflict(sb, table, payload, localId, errorMessage)
+    if (!remapped) return false
+    targetId = String(remapped.id || localId)
+  }
+  const live = livePayload(table, targetId, payload)
+  if (!live) return true
+  const { error } = await upsertSanitized(sb, table, live, 'id')
+  return !error
 }
 
 function livePayload(table: string, recordId: string, fallback: Record<string, unknown>): Record<string, unknown> | null {
@@ -208,15 +222,29 @@ export async function pushQueue(): Promise<string> {
             )
             if (error) {
               const { error: e2 } = await upsertSanitized(sb, item.table_name, payload, 'id')
-              if (e2?.message?.toLowerCase().includes('unique') || e2?.code === '23505') {
-                const { data: num, error: nerr } = await withTimeout(sb.rpc('allocate_next_number', { seq_name: seq }))
-                if (nerr) throw nerr
-                payload = { ...payload, [numCol]: num }
-                getDb()
-                  .prepare(`UPDATE ${item.table_name} SET ${numCol}=?, updated_at=? WHERE id=?`)
-                  .run(num, nowIso(), item.record_id)
-                const { error: e3 } = await upsertSanitized(sb, item.table_name, payload, 'id')
-                if (e3) throw e3
+              if (e2 && isUniqueConflict(e2)) {
+                const remapped = await resolveIdentityConflict(
+                  sb,
+                  item.table_name,
+                  payload,
+                  item.record_id,
+                  e2.message || ''
+                )
+                if (remapped) {
+                  const retry = await upsertSanitized(sb, item.table_name, remapped, 'id')
+                  if (retry.error) throw retry.error
+                } else if (item.table_name === 'cases') {
+                  throw e2
+                } else {
+                  const { data: num, error: nerr } = await withTimeout(sb.rpc('allocate_next_number', { seq_name: seq }))
+                  if (nerr) throw nerr
+                  payload = { ...payload, [numCol]: num }
+                  getDb()
+                    .prepare(`UPDATE ${item.table_name} SET ${numCol}=?, updated_at=? WHERE id=?`)
+                    .run(num, nowIso(), item.record_id)
+                  const { error: e3 } = await upsertSanitized(sb, item.table_name, payload, 'id')
+                  if (e3) throw e3
+                }
               } else if (e2) throw e2
             } else if (data && typeof data === 'object' && numCol in (data as object)) {
               const n = (data as Record<string, unknown>)[numCol]
@@ -238,7 +266,7 @@ export async function pushQueue(): Promise<string> {
                 error = retry.error
               }
               if (error && isUniqueConflict(error)) {
-                if (await dropIfAlreadyRemote(sb, item.table_name, payload, item.record_id, error.message || '')) {
+                if (await adoptAndUpsertIfRemote(sb, item.table_name, payload, item.record_id, error.message || '')) {
                   removeQueueItem(item.id)
                   progressed = true
                   pushed += 1
@@ -277,7 +305,7 @@ export async function pushQueue(): Promise<string> {
         else {
           try {
             const payload = JSON.parse(item.payload) as Record<string, unknown>
-            if (isUniqueConflict(err) && (await dropIfAlreadyRemote(sb, item.table_name, payload, item.record_id, raw))) {
+            if (isUniqueConflict(err) && (await adoptAndUpsertIfRemote(sb, item.table_name, payload, item.record_id, raw))) {
               removeQueueItem(item.id)
               progressed = true
               pushed += 1

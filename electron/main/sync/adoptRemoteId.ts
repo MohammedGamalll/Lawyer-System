@@ -1,3 +1,4 @@
+import { programCodeKey } from '@shared/archiveMigrate'
 import { getDb } from '../db/database'
 import { isRemoteNewer } from './conflicts'
 import { isQueued } from './queue'
@@ -226,10 +227,26 @@ export function adoptRemoteId(table: string, localId: string, remoteId: string):
 
 export function findLocalIdByNaturalKey(table: string, row: Record<string, unknown>): string | null {
   const key = naturalKeyOf(table, row)
-  if (!key) return null
-  const where = key.columns.map((c) => `${c} = ?`).join(' AND ')
+  if (key) {
+    const where = key.columns.map((c) => `${c} = ?`).join(' AND ')
+    const found = getDb()
+      .prepare(`SELECT id FROM ${table} WHERE ${where} LIMIT 1`)
+      .get(...key.values) as { id: string } | undefined
+    if (found?.id) return found.id
+  }
+  if (table !== 'cases') return null
+  const want = programCodeKey(String(row.case_number || ''))
+  if (!/^\d+$/.test(want)) return null
   const found = getDb()
-    .prepare(`SELECT id FROM ${table} WHERE ${where} LIMIT 1`)
-    .get(...key.values) as { id: string } | undefined
+    .prepare(
+      `SELECT id FROM cases
+       WHERE CASE
+         WHEN REPLACE(REPLACE(LOWER(TRIM(case_number)), 'cs-', ''), 'cl-', '') GLOB '[0-9]*'
+         THEN CAST(REPLACE(REPLACE(LOWER(TRIM(case_number)), 'cs-', ''), 'cl-', '') AS INTEGER)
+         ELSE -1
+       END = ?
+       LIMIT 1`
+    )
+    .get(Number(want)) as { id: string } | undefined
   return found?.id || null
 }

@@ -1,4 +1,16 @@
+import { programCodeKey } from '@shared/archiveMigrate'
 import { naturalKeyOf } from './adoptRemoteId'
+
+export function caseNumberLookupValues(raw: unknown): string[] {
+  const s = String(raw || '').trim()
+  if (!s) return []
+  const out = [s]
+  const key = programCodeKey(s)
+  if (/^\d+$/.test(key)) {
+    out.push(key, `CS-${key}`, `CS-${key.padStart(5, '0')}`, `CS-${key.padStart(4, '0')}`)
+  }
+  return [...new Set(out)]
+}
 
 export function parseUniqueKey(message: string): { columns: string[]; values: string[] } | null {
   const raw = String(message || '')

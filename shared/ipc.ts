@@ -129,7 +129,7 @@ export const IPC = {
   files: { gc: 'files:gc', pick: 'files:pick', scan: 'files:scan', openUrl: 'files:openUrl' },
   updater: { check: 'updater:check', version: 'updater:version', install: 'updater:install' },
   demo: { seed: 'demo:seed', wipe: 'demo:wipe' },
-  sync: { status: 'sync:status', now: 'sync:now' }
+  sync: { status: 'sync:status', now: 'sync:now', requestFullPull: 'sync:requestFullPull' }
 } as const
 
 export type IpcResult<T> = { ok: true; data: T } | { ok: false; error: string; fieldErrors?: Record<string, string> }

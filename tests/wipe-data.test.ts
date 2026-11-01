@@ -99,7 +99,7 @@ describe.skipIf(!sqliteAvailable())('wipe-data script', () => {
     ).toBe('1')
     expect(
       (
-        getDb().prepare(`SELECT value FROM settings WHERE key='sync_full_pull_v125'`).get() as
+        getDb().prepare(`SELECT value FROM settings WHERE key='sync_full_pull_v126'`).get() as
           | { value: string }
           | undefined
       )?.value || ''

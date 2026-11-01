@@ -1013,7 +1013,7 @@ export function SettingsPage() {
                     </Field>
                   </div>
                   <p className="mt-2 text-sm text-navy-500">{t("sync.hint")}</p>
-                  <div className="mt-3">
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
                     <Button
                       variant="outline"
                       type="button"
@@ -1057,6 +1057,26 @@ export function SettingsPage() {
                         ? syncSnap.error || t("loading")
                         : t("sync.now")}
                     </Button>
+                    <Button
+                      variant="outline"
+                      type="button"
+                      disabled={syncBusy}
+                      onClick={async () => {
+                        setSyncBusy(true);
+                        try {
+                          const snap = await invoke<SyncSnapshot>("sync:requestFullPull");
+                          useSyncStore.getState().setSnapshot(snap);
+                          toast(t("sync.fullPullStarted"));
+                        } catch (err) {
+                          toast((err as Error).message, "err");
+                        } finally {
+                          setSyncBusy(false);
+                        }
+                      }}
+                    >
+                      {t("sync.fullPull")}
+                    </Button>
+                    <p className="basis-full mt-2 text-xs text-navy-500">{t("sync.fullPullHint")}</p>
                     {syncSnap.error ? (
                       <p className="mt-2 text-sm text-red-600">{syncSnap.error}</p>
                     ) : null}

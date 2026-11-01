@@ -3,7 +3,10 @@ import {
   FULL_PULL_FLAG,
   FULL_PULL_SINCE,
   PULL_PAGE_SIZE,
+  countGateDecision,
   lastCursorFromRows,
+  missingRemoteIds,
+  nextWatermark,
   parseCheckpoint,
   pullPageRange,
   pullSince
@@ -41,6 +44,26 @@ describe('sync pull paging', () => {
   it('advances the full-pull keyset from the last primary key on the page', () => {
     expect(lastCursorFromRows([{ id: 'a' }, { id: 'm' }, { id: 'z' }], 'id')).toBe('z')
     expect(lastCursorFromRows([], 'id')).toBe('')
-    expect(FULL_PULL_FLAG).toBe('sync_full_pull_v125')
+    expect(FULL_PULL_FLAG).toBe('sync_full_pull_v126')
+  })
+
+  it('does not advance the incremental watermark for skipped rows', () => {
+    expect(nextWatermark('2026-01-01T00:00:00.000Z', '2026-06-01T00:00:00.000Z', false)).toBe(
+      '2026-01-01T00:00:00.000Z'
+    )
+    expect(nextWatermark('2026-01-01T00:00:00.000Z', '2026-06-01T00:00:00.000Z', true)).toBe(
+      '2026-06-01T00:00:00.000Z'
+    )
+  })
+
+  it('blocks a full pull from being marked done when live counts still mismatch', () => {
+    expect(countGateDecision(100, 120, 1)).toBe('retry')
+    expect(countGateDecision(100, 120, 3)).toBe('block')
+    expect(countGateDecision(100, null, 3)).toBe('block')
+    expect(countGateDecision(120, 120, 1)).toBe('ok')
+  })
+
+  it('lists remote ids that are missing locally', () => {
+    expect(missingRemoteIds(['a', 'b', 'c'], ['a', 'c'])).toEqual(['b'])
   })
 })

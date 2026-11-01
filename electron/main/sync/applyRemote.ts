@@ -53,11 +53,12 @@ export function applyRemoteWrite(
   table: string,
   incoming: Record<string, unknown> | null,
   event: 'INSERT' | 'UPDATE' | 'DELETE'
-): void {
+): boolean {
   try {
-    applyRemoteWriteInner(table, incoming, event)
+    return applyRemoteWriteInner(table, incoming, event)
   } catch (err) {
     log.warn('applyRemoteWrite failed', table, err)
+    return false
   }
 }
 
@@ -65,23 +66,24 @@ function applyRemoteWriteInner(
   table: string,
   incoming: Record<string, unknown> | null,
   event: 'INSERT' | 'UPDATE' | 'DELETE'
-): void {
-  if (!SYNC_SET.has(table) || !incoming) return
+): boolean {
+  if (!SYNC_SET.has(table) || !incoming) return false
   let row: Record<string, unknown> = incoming
   const pk = pkColumn(table)
   const id = row[pk]
-  if (id == null || id === '') return
-  if (table === 'settings' && String(id).startsWith('sync_')) return
+  if (id == null || id === '') return false
+  if (table === 'settings' && String(id).startsWith('sync_')) return false
   const db = getDb()
-  runAsRemote(() => {
+  return runAsRemote(() => {
     const twin = findLocalIdByNaturalKey(table, row)
     if (twin && String(twin) !== String(id)) adoptRemoteId(table, twin, String(id))
     const local = db.prepare(`SELECT * FROM ${table} WHERE ${pk} = ?`).get(id) as Record<string, unknown> | undefined
     if (event === 'DELETE') {
-      if (local && isRemoteNewer(String(row.deleted_at || row.updated_at || ''), String(local.updated_at || ''))) {
-        writePrepared(db, table, pk, row, local)
+      if (!local) return writePrepared(db, table, pk, row, undefined)
+      if (isRemoteNewer(String(row.deleted_at || row.updated_at || ''), String(local.updated_at || ''))) {
+        return writePrepared(db, table, pk, row, local)
       }
-      return
+      return true
     }
     if (table === 'users' && local) {
       const localLogin = Date.parse(String(local.last_login_at || ''))
@@ -113,9 +115,9 @@ function applyRemoteWriteInner(
       ) {
         db.prepare(`UPDATE users SET password_hash = ? WHERE id = ?`).run(row.password_hash, id)
       }
-      return
+      return true
     }
-    writePrepared(db, table, pk, row, local)
+    return writePrepared(db, table, pk, row, local)
   })
 }
 
@@ -125,28 +127,30 @@ function writePrepared(
   pk: string,
   row: Record<string, unknown>,
   local: Record<string, unknown> | undefined
-): void {
+): boolean {
   const prepared = prepareRemoteRow(db, table, row, local)
   if (!prepared) {
     log.warn('skip remote row missing NOT NULL', table, row[pk])
-    return
+    return false
   }
   try {
     upsertRow(db, table, pk, prepared)
+    return true
   } catch (err) {
     if (isNotNullConflict(err)) {
       log.warn('skip remote row NOT NULL', table, row[pk], err)
-      return
+      return false
     }
     if (/FOREIGN KEY constraint failed/i.test(String((err as { message?: string })?.message || err || ''))) {
       log.warn('skip remote row FK', table, row[pk], err)
-      return
+      return false
     }
     if (!isUniqueConflict(err)) throw err
     const again = findLocalIdByNaturalKey(table, prepared)
     if (!again || String(again) === String(row[pk])) throw err
     adoptRemoteId(table, again, String(row[pk]))
     upsertRow(db, table, pk, prepared)
+    return true
   }
 }
 

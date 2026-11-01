@@ -32,6 +32,7 @@ import * as scan from '../services/scan'
 import * as dataRepair from '../services/dataRepair'
 import { getSyncState, runSyncCycle } from '../sync/service'
 import { confirmRemotePassword } from '../sync/authGuard'
+import { requestFullPull } from '../sync/pull'
 import * as legacyArchive from '../services/archive'
 
 export function registerIpc(ipc: IpcMain, getWin: () => BrowserWindow | null): void {
@@ -672,6 +673,11 @@ export function registerIpc(ipc: IpcMain, getWin: () => BrowserWindow | null): v
   handle(ipc, IPC.sync.status, {}, () => ok(getSyncState()))
   handle(ipc, IPC.sync.now, { permission: 'settings.manage' }, async () => {
     await runSyncCycle()
+    return ok(getSyncState())
+  })
+  handle(ipc, IPC.sync.requestFullPull, { permission: 'settings.manage' }, async () => {
+    requestFullPull()
+    void runSyncCycle()
     return ok(getSyncState())
   })
 }
