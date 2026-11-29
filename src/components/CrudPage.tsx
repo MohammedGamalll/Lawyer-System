@@ -63,6 +63,7 @@ export type FieldDef = {
   size?: 'sm' | 'xs'
   widthCh?: number
   hidden?: boolean
+  hideWhen?: (values: Record<string, unknown>) => boolean
   hint?: string
 }
 
@@ -102,7 +103,7 @@ export function FormFields({
   return (
     <div className={compact ? 'flex flex-wrap items-start gap-x-2 gap-y-1' : 'flex flex-wrap items-start gap-x-3 gap-y-2'}>
       {fields.map((f) => {
-        if (f.hidden) return null
+        if (f.hidden || f.hideWhen?.(values)) return null
         const opts = f.options
         const val = (values[f.name] as string | number | undefined) ?? ''
         const full = f.type === 'textarea'

@@ -4,6 +4,7 @@ import { getTempDir, getDataRoot } from '../paths'
 import path from 'path'
 import fs from 'fs'
 import { cairoDateTimeStamp } from '@shared/cairoDate'
+import { OFFICE_BRANDING } from '@shared/officeDefaults'
 import { parseSheetFontSize } from '@shared/printSheetPrefs'
 import { buildPrintHtml, stripPrintCodes, type PrintKind } from './printHtml'
 
@@ -59,7 +60,20 @@ function bundledLogoPath(): string | null {
   return candidates.find((p) => fs.existsSync(p)) || null
 }
 
+function ensureUserLogoFromBundle() {
+  const destPng = path.join(getDataRoot(), 'logo.png')
+  if (fs.existsSync(destPng) || fs.existsSync(path.join(getDataRoot(), 'logo.jpeg'))) return
+  const bundled = bundledLogoPath()
+  if (!bundled) return
+  try {
+    fs.copyFileSync(bundled, destPng)
+  } catch {
+    /* ignore */
+  }
+}
+
 export function officeLogoDataUrl(): string {
+  ensureUserLogoFromBundle()
   const custom = getSetting('office_logo', '')
   const dataRoot = path.join(getDataRoot(), 'logo.png')
   const file = [bundledLogoPath(), custom, dataRoot].find((p) => p && fs.existsSync(p))
@@ -79,7 +93,7 @@ function logoImg(): string {
 }
 
 export function wrapHtml(title: string, body: string, kind: PrintKind, layout?: string): string {
-  const office = getSetting('office_name', 'مكتب المحاماة')
+  const office = getSetting('office_name', OFFICE_BRANDING.office_name)
   const phones = [getSetting('office_phone', ''), getSetting('office_phone2', ''), getSetting('office_phone3', '')]
     .filter(Boolean)
     .join(' — ')

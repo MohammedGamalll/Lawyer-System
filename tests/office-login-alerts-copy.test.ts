@@ -165,6 +165,18 @@ describe('alert visibility', () => {
     ).toBe(true)
   })
 
+  it('hides a task once its due date is moved to the future', () => {
+    expect(
+      shouldShowWorkAlert({
+        caseStatus: 'open',
+        kind: 'task',
+        actionDate: '2026-11-29',
+        taskStatus: 'upcoming',
+        today: '2026-11-25'
+      })
+    ).toBe(false)
+  })
+
   it('still shows today’s hearing or task', () => {
     expect(
       shouldShowWorkAlert({

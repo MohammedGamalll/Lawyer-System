@@ -1,6 +1,6 @@
 {
   "name": "law-office-management",
-  "version": "1.2.12",
+  "version": "1.2.13",
   "description": "Law Office Management System",
   "main": "./out/main/index.js",
   "author": "Law Office Management",
@@ -23,6 +23,7 @@
     "schema:verify": "npx tsx scripts/verify-supabase-schema.ts",
     "sync:probe": "node scripts/probe-supabase-key.mjs",
     "db:clean": "python scripts/clean-test-data.py",
+    "office:export-defaults": "python scripts/export-office-defaults.py",
     "import:saljas": "python scripts/import_saljas.py",
     "archive:build": "python scripts/build-archive-db.py",
     "migrate:archive": "npx esbuild scripts/migrate-archive.ts --bundle --platform=node --format=cjs --external:better-sqlite3 --external:electron --alias:@shared=./shared --outfile=scripts/migrate-archive.cjs && node scripts/electron-node.js scripts/migrate-archive.cjs",

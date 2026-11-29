@@ -354,9 +354,17 @@ function hrStack(lines: string[], min = 1): string {
   return bits.join('')
 }
 
+function isAdHocTask(r: Record<string, unknown>) {
+  return !nz(r.case_id) && !nz(r.case_number) && !nz(r.office_case_number) && !nz(r.system_code)
+}
+
 function rollCaseNumberLines(r: Record<string, unknown>, t: (k: string) => string, includeProgramCode = false): string {
   const lines: string[] = []
   if (includeProgramCode) lines.push(hrProgramCodeLine(r))
+  if (isAdHocTask(r)) {
+    lines.push(hrLine(t('printKit.adHocTask')))
+    return hrStack(lines, 1)
+  }
   const first =
     degreeNumber(r.first_instance_number, r.first_instance_year) ||
     (courtNumberPrint(r) !== '—' ? courtNumberPrint(r) : '')

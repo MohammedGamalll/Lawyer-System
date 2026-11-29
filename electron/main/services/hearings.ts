@@ -7,6 +7,7 @@ import { createReminder } from './reminders'
 import type { AuthedUser } from '../ipc/helpers'
 import type { ListQuery } from '@shared/types'
 import { hearingSchema, parseSchema } from '@shared/schemas'
+import { deriveHearingStatus, stampIfEmpty } from '@shared/workStatus'
 import { rememberLookup } from './lookups'
 import { createTask } from './schedule'
 import { clampPageSize, pageKind, applyColumnFilters, orderBySql, programCodeSortSql, courtNumberSortSql } from '../db/queryLimits'
@@ -353,6 +354,7 @@ export function createHearing(actor: AuthedUser, data: Record<string, unknown>) 
 }
 
 export function updateHearing(actor: AuthedUser, id: string, data: Record<string, unknown>) {
+  data = parseSchema(hearingSchema, data) as Record<string, unknown>
   const db = getDb()
   const old = db.prepare(`SELECT * FROM hearings WHERE id = ? AND ${notDeleted()}`).get(id) as
     | {
@@ -370,7 +372,7 @@ export function updateHearing(actor: AuthedUser, id: string, data: Record<string
     .join(' ')
   const parsedNext =
     normalizeHearingDate(data.next_hearing_date, old.hearing_date) || parsePostponedDate(blob, old.hearing_date)
-  let status = String(data.status ?? 'upcoming')
+  let status = deriveHearingStatus(data.hearing_date, data.status ?? old.status)
   if (parsedNext && parsedNext !== old.hearing_date) {
     status = 'postponed'
     data.next_hearing_date = parsedNext
@@ -454,10 +456,22 @@ export function postponeHearing(actor: AuthedUser, id: string, nextDate: string,
 export function completeHearing(actor: AuthedUser, id: string, notificationId?: string) {
   const db = getDb()
   const old = db
-    .prepare(`SELECT id, case_id, hearing_date, hearing_type FROM hearings WHERE id = ? AND ${notDeleted()}`)
-    .get(id) as { id: string; case_id: string; hearing_date: string | null; hearing_type: string | null } | undefined
+    .prepare(
+      `SELECT id, case_id, hearing_date, hearing_type, what_happened FROM hearings WHERE id = ? AND ${notDeleted()}`
+    )
+    .get(id) as {
+    id: string
+    case_id: string
+    hearing_date: string | null
+    hearing_type: string | null
+    what_happened?: string | null
+  } | undefined
   if (old) {
-    db.prepare(`UPDATE hearings SET status='done', updated_at=? WHERE id=?`).run(nowIso(), id)
+    db.prepare(`UPDATE hearings SET status='done', what_happened=?, updated_at=? WHERE id=?`).run(
+      stampIfEmpty(old.what_happened),
+      nowIso(),
+      id
+    )
     recordLocalChange('hearings', id, 'UPDATE')
     clearHearingNotifications(id)
     completeSiblingHearings(old.case_id, old.hearing_date, old.hearing_type, id)
@@ -496,7 +510,7 @@ function ensureNextHearing(
     hearing_time: nextTime,
     hearing_type: old.hearing_type,
     lawyer_id: old.lawyer_id,
-    venue: old.venue,
+    venue: String(old.venue || '').trim() || '—',
     previous_decision: previousDecision || undefined,
     postponement_reason: reason || undefined,
     status: 'upcoming'
@@ -623,7 +637,7 @@ function migrateAdminFromHearing(actor: AuthedUser, caseId: string, hearingId: s
     createTask(actor, {
       title: item.title.slice(0, 80),
       description: item.title,
-      venue: data.venue || null,
+      venue: String(data.venue || '').trim() || '—',
       case_subject: cs?.title || null,
       due_date: due,
       case_id: caseId,

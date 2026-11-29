@@ -70,6 +70,7 @@ describe.skipIf(!sqliteAvailable())('office feedback pack', () => {
     createHearing(actor, {
       case_id: 'cs1',
       hearing_date: '2026-10-10',
+      venue: 'الجيزة',
       court_decision: 'إعادة إعلان من جلسة 1/11',
       next_hearing_date: '2026-10-29',
       status: 'upcoming'
@@ -85,6 +86,7 @@ describe.skipIf(!sqliteAvailable())('office feedback pack', () => {
     createHearing(actor, {
       case_id: 'cs2',
       hearing_date: '2026-10-10',
+      venue: 'الجيزة',
       court_decision: 'جلسة 29/10',
       next_hearing_date: '2026-10-29',
       status: 'upcoming'

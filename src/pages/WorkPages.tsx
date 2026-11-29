@@ -384,7 +384,14 @@ export function TasksPage({
           hearing_id: pageMeta.hearing_id,
           execution_kind: workKind === 'execution' ? 'مدني' : undefined
         }}
-        formExtra={(form, setField) => <TaskFormExtras form={form} setField={setField} workKind={workKind || 'admin'} />}
+        formExtra={(form, setField) => (
+          <TaskFormExtras
+            form={form}
+            setField={setField}
+            workKind={workKind || 'admin'}
+            allowAdHoc={!fromCase && workKind !== 'execution'}
+          />
+        )}
         formExtraAfter="status"
         extraActions={
           <>
@@ -490,7 +497,7 @@ export function TasksPage({
           return full.filter((c) => keep.has(c.key))
         })()}
         fields={[
-          f(t, 'case_id', { lookup: 'cases' }),
+          f(t, 'case_id', { lookup: 'cases', hideWhen: (v) => Boolean(v.ad_hoc) }),
           f(t, 'status', { type: 'combo', comboKind: 'task_status' }),
           f(t, 'title', { hidden: true }),
           f(t, 'description', {
@@ -504,11 +511,10 @@ export function TasksPage({
           f(t, 'venue', {
             type: 'combo',
             comboKind: 'venue',
-            hidden: workKind === 'execution',
-            required: workKind !== 'execution'
+            required: true
           }),
           f(t, 'assignee_id', { lookup: 'users', label: t('fields.lawyer_id') }),
-          f(t, 'client_id', { lookup: 'clients' }),
+          f(t, 'client_id', { lookup: 'clients', hideWhen: (v) => Boolean(v.ad_hoc) }),
           f(t, 'priority', { type: 'select', options: st(t, ['low', 'medium', 'high']) }),
           f(t, 'notes', { type: 'textarea', label: t('printKit.whatWasDone') })
         ]}

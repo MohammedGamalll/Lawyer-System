@@ -7,6 +7,7 @@ import { createReminder } from './reminders'
 import type { AuthedUser } from '../ipc/helpers'
 import type { ListQuery } from '@shared/types'
 import { parseSchema, reminderSchema, taskSchema } from '@shared/schemas'
+import { deriveTaskStatus, stampIfEmpty } from '@shared/workStatus'
 import { rememberLookup } from './lookups'
 import { clampPageSize, pageKind, applyColumnFilters, orderBySql, programCodeSortSql, courtNumberSortSql } from '../db/queryLimits'
 import { casePrintJoinSql, casePrintSelectSql, enrichPrintRows } from './printCaseFields'
@@ -187,6 +188,8 @@ export function createTask(actor: AuthedUser, data: Record<string, unknown>) {
   const title = description.slice(0, 80)
   const ts = nowIso()
   const id = newId()
+  const status = deriveTaskStatus(data.due_date, data.status)
+  const notes = status === 'completed' ? stampIfEmpty(data.notes) : String(data.notes ?? '').trim() || null
   const caseId = asIdOrNull(data.case_id)
   const opp = workKind === 'execution' ? opponentContactFromCase(caseId) : { address: '', phone: '' }
   const opponentAddress = looksMasked(data.opponent_address) ? opp.address : String(data.opponent_address || '').trim() || opp.address || null
@@ -208,7 +211,7 @@ export function createTask(actor: AuthedUser, data: Record<string, unknown>) {
       data.start_date ?? null,
       data.due_date ?? null,
       data.priority ?? 'medium',
-      data.status ?? 'not_done',
+      status,
       data.progress ?? 0,
       workKind,
       asIdOrNull(data.hearing_id),
@@ -220,7 +223,7 @@ export function createTask(actor: AuthedUser, data: Record<string, unknown>) {
       data.execution_officer ?? null,
       data.judgment_date ?? null,
       data.judgment_text ?? null,
-      data.notes ?? null,
+      notes,
       opponentAddress,
       opponentPhone,
       ts,
@@ -230,7 +233,7 @@ export function createTask(actor: AuthedUser, data: Record<string, unknown>) {
   rememberLookup(workKind === 'execution' ? 'execution_action' : 'admin_action', description)
   rememberLookup('venue', data.venue)
   rememberLookup('case_subject', data.case_subject)
-  rememberLookup('task_status', data.status)
+  rememberLookup('task_status', status)
   rememberLookup('execution_kind', data.execution_kind)
   rememberLookup('police_report_kind', data.police_report_kind)
   rememberLookup('police_station', data.police_station)
@@ -256,6 +259,8 @@ export function updateTask(actor: AuthedUser, id: string, data: Record<string, u
   if (!String(data.due_date ?? '').trim()) throw new Error('تاريخ العمل الإداري مطلوب')
   const workKind = String(data.work_kind || 'admin')
   const title = description.slice(0, 80)
+  const status = deriveTaskStatus(data.due_date, data.status)
+  const notes = status === 'completed' ? stampIfEmpty(data.notes) : data.notes ?? null
   const caseId = asIdOrNull(data.case_id)
   const opp = workKind === 'execution' ? opponentContactFromCase(caseId) : { address: '', phone: '' }
   const opponentAddress = looksMasked(data.opponent_address)
@@ -281,7 +286,7 @@ export function updateTask(actor: AuthedUser, id: string, data: Record<string, u
       data.start_date ?? null,
       data.due_date ?? null,
       data.priority ?? 'medium',
-      data.status ?? 'not_done',
+      status,
       data.progress ?? 0,
       workKind,
       asIdOrNull(data.hearing_id),
@@ -293,7 +298,7 @@ export function updateTask(actor: AuthedUser, id: string, data: Record<string, u
       data.execution_officer ?? null,
       data.judgment_date ?? null,
       data.judgment_text ?? null,
-      data.notes ?? null,
+      notes,
       opponentAddress,
       opponentPhone,
       nowIso(),
@@ -303,7 +308,7 @@ export function updateTask(actor: AuthedUser, id: string, data: Record<string, u
   rememberLookup(workKind === 'execution' ? 'execution_action' : 'admin_action', description)
   rememberLookup('venue', data.venue)
   rememberLookup('case_subject', data.case_subject)
-  rememberLookup('task_status', data.status)
+  rememberLookup('task_status', status)
   rememberLookup('execution_kind', data.execution_kind)
   rememberLookup('police_report_kind', data.police_report_kind)
   rememberLookup('police_station', data.police_station)

@@ -265,7 +265,7 @@ function ensureNextExpertHearing(
     case_id: caseId,
     hearing_date: nextDate,
     hearing_time: old.hearing_time,
-    venue: old.venue,
+    venue: String(old.venue || '').trim() || '—',
     expert_office: old.expert_office,
     expert_name: old.expert_name,
     floor: old.floor,

@@ -207,6 +207,12 @@ export function Card({ children, className, ...rest }: React.HTMLAttributes<HTML
   )
 }
 
+const FloatingLayerContext = React.createContext<HTMLElement | null>(null)
+
+export function useFloatingLayer() {
+  return React.useContext(FloatingLayerContext)
+}
+
 export function Modal({
   open,
   title,
@@ -224,6 +230,7 @@ export function Modal({
 }) {
   const { i18n } = useTranslation()
   const dir = i18n.language === 'en' ? 'ltr' : 'rtl'
+  const [layer, setLayer] = React.useState<HTMLElement | null>(null)
   return (
     <Dialog.Root
       open={open}
@@ -257,11 +264,17 @@ export function Modal({
             wide && 'w-[min(1100px,96vw)]'
           )}
         >
-          <div className="mb-4 flex shrink-0 items-center justify-between">
-            <Dialog.Title className="text-lg font-bold text-navy-900 dark:text-white">{title}</Dialog.Title>
-            {locked ? null : <Dialog.Close className="text-navy-400 hover:text-navy-800">✕</Dialog.Close>}
-          </div>
-          <div className="min-h-0 flex-1 overflow-auto">{children}</div>
+          <FloatingLayerContext.Provider value={layer}>
+            <div className="mb-4 flex shrink-0 items-center justify-between">
+              <Dialog.Title className="text-lg font-bold text-navy-900 dark:text-white">{title}</Dialog.Title>
+              {locked ? null : <Dialog.Close className="text-navy-400 hover:text-navy-800">✕</Dialog.Close>}
+            </div>
+            <div className="min-h-0 flex-1 overflow-auto">{children}</div>
+          </FloatingLayerContext.Provider>
+          <div
+            ref={setLayer}
+            className="pointer-events-none absolute start-0 top-0 z-[80] h-0 w-0 overflow-visible"
+          />
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

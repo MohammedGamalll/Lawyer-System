@@ -5,6 +5,8 @@ import { normalizeDigits } from '@shared/schemas'
 import { nowIso } from '../utils/time'
 import { newId } from './ids'
 import { PERFORMANCE_INDEXES } from './indexes'
+import { mergeLookupSeedMaps } from '@shared/officeDefaults'
+import { OFFICE_LOOKUP_SEEDS } from '@shared/officeLookupSeeds'
 
 type Db = Database.Database
 
@@ -59,7 +61,7 @@ const LOOKUP_SEEDS: Record<string, string[]> = {
   police_station: ['قسم أول شبرا الخيمة', 'قسم ثان شبرا الخيمة', 'قسم ثان بنها'],
   link_type: ['original', 'appeal', 'cassation', 'execution'],
   poa_office: ['توثيق بنها', 'توثيق شبرا الخيمة', 'توثيق قليوب'],
-  task_status: ['not_done', 'new', 'in_progress', 'completed', 'overdue', 'cancelled'],
+  task_status: ['not_done', 'upcoming', 'new', 'in_progress', 'completed', 'overdue', 'cancelled'],
   payment_type: ['fees', 'advance', 'installment', 'consultation', 'service', 'reimbursed'],
   due_type: ['أتعاب إضافية', 'مصروف', 'رسوم محكمة', 'أخرى'],
   execution_kind: ['مدني', 'جنائي'],
@@ -586,7 +588,8 @@ function seedLookups(db: Db): void {
   const insert = db.prepare(
     'INSERT INTO lookup_values (id, kind, value, sort_order, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)'
   )
-  for (const [kind, values] of Object.entries(LOOKUP_SEEDS)) {
+  const seeds = mergeLookupSeedMaps(LOOKUP_SEEDS, OFFICE_LOOKUP_SEEDS)
+  for (const [kind, values] of Object.entries(seeds)) {
     for (const value of values) {
       if (exists.get(kind, value)) continue
       insert.run(newId(), kind, value, Number((maxOrder.get(kind) as { m: number }).m) + 1, ts, ts)

@@ -9,11 +9,13 @@ import { formatPoliceStation } from '../lib/courtNumber'
 export function TaskFormExtras({
   form,
   setField,
-  workKind
+  workKind,
+  allowAdHoc = false
 }: {
   form: Record<string, unknown>
   setField: (name: string, value: unknown) => void
   workKind: string
+  allowAdHoc?: boolean
 }) {
   const { t } = useTranslation()
   const [opp, setOpp] = useState({ name: '', address: '', phone: '' })
@@ -52,7 +54,28 @@ export function TaskFormExtras({
       .catch(() => setOpp({ name: '', address: '', phone: '' }))
   }, [form.case_id, workKind])
 
-  if (workKind !== 'execution') return null
+  const adHocBox = allowAdHoc ? (
+    <div className="mb-3 w-full rounded-md border border-navy-200 bg-navy-50 px-3 py-2 dark:border-navy-700 dark:bg-navy-800/40">
+      <label className="flex items-center gap-2 text-sm font-semibold">
+        <input
+          type="checkbox"
+          checked={Boolean(form.ad_hoc)}
+          onChange={(e) => {
+            const on = e.target.checked
+            setField('ad_hoc', on)
+            if (on) {
+              setField('case_id', '')
+              setField('client_id', '')
+            }
+          }}
+        />
+        {t('fields.ad_hoc')}
+      </label>
+      <p className="mt-1 text-xs text-navy-500 dark:text-navy-300">{t('fields.ad_hocHint')}</p>
+    </div>
+  ) : null
+
+  if (workKind !== 'execution') return adHocBox
 
   return (
     <div className="mb-2 space-y-2">

@@ -72,7 +72,7 @@ export function HearingFormExtras({
             <DatePicker value={String(form.hearing_date || '')} onChange={(iso) => setField('hearing_date', iso)} />
           </Field>
         </div>
-        <div className="w-[7rem]">
+        <div className="w-[12.5rem]">
           <Field label={t('fields.hearing_time')}>
             <TimePicker value={String(form.hearing_time || '')} onChange={(hhmm) => setField('hearing_time', hhmm)} />
           </Field>
@@ -88,7 +88,7 @@ export function HearingFormExtras({
           </Field>
         </div>
         <div className="w-[8rem]">
-          <Field label={t('fields.venue')}>
+          <Field label={t('fields.venue')} required>
             <LookupCombo kind="venue" value={String(form.venue || '')} onChange={(v) => setField('venue', v)} />
           </Field>
         </div>

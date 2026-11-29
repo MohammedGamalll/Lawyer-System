@@ -65,6 +65,17 @@ export function shouldShowWorkAlert(input: {
   const next = dayOf(input.nextDate)
   const action = dayOf(input.actionDate)
   const latest = dayOf(input.latestHearingDate)
+  if (input.kind === 'task') {
+    const st = String(input.taskStatus || '')
+    if (st === 'completed' || st === 'cancelled') return false
+    if (action && action > input.today) return false
+    if (action && action === input.today) return true
+    if (action && action < input.today) {
+      if (isInactiveCaseForAlerts(input.caseStatus, input.caseArchived)) return false
+      return true
+    }
+    return true
+  }
   if (input.kind === 'hearing' && latest && action && latest > action) {
     const st = String(input.hearingStatus || '').trim()
     if (action < input.today || st === 'postponed' || st === 'cancelled') return false

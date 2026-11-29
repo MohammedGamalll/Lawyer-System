@@ -8,6 +8,7 @@ import { assertNetworkDriverConfigured, getDriverName } from './adapter'
 import { newId } from './ids'
 import { migrateToUuidIfNeeded } from './migrateToUuid'
 import { patchSchema, ensurePermissions } from './patch'
+import { OFFICE_BRANDING, officeBrandingFills } from '@shared/officeDefaults'
 import { dropFtsTriggers, ensureFts } from './fts'
 import { checkpointWal, integrityOk, stripSqliteSidecars } from './repair'
 import log from 'electron-log'
@@ -121,6 +122,7 @@ function applySchema(database: BetterSqlite3.Database, dbPath: string): void {
       'print_orientation',
       landscapeLegacy?.value === 'true' ? 'landscape' : 'portrait'
     )
+    applyOfficeBranding(database)
   } catch (err) {
     log.warn('default settings skipped', err)
   }
@@ -191,6 +193,23 @@ function dedupeSyncQueue(database: BetterSqlite3.Database): void {
 function ensureSetting(database: BetterSqlite3.Database, key: string, value: string) {
   const row = database.prepare('SELECT key FROM settings WHERE key = ?').get(key) as { key: string } | undefined
   if (!row) database.prepare('INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)').run(key, value, nowIso())
+}
+
+export function applyOfficeBranding(database: BetterSqlite3.Database = getDb()): void {
+  const ts = nowIso()
+  const current: Record<string, string | undefined> = {}
+  for (const key of Object.keys(OFFICE_BRANDING)) {
+    const row = database.prepare('SELECT value FROM settings WHERE key = ? AND deleted_at IS NULL').get(key) as
+      | { value?: string }
+      | undefined
+    current[key] = row?.value
+  }
+  const fills = officeBrandingFills(current)
+  const upsert = database.prepare(
+    `INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)
+     ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`
+  )
+  for (const [key, value] of Object.entries(fills)) upsert.run(key, value, ts)
 }
 
 export function closeDatabase(): void {
@@ -296,10 +315,12 @@ function seedIfEmpty(database: BetterSqlite3.Database): void {
   seq.run('correspondence', 'COR-', 4, ts)
 
   const defaults: Record<string, string> = {
-    office_name: 'مكتب المحاماة',
-    office_address: '',
-    office_phone: '',
-    office_email: '',
+    office_name: OFFICE_BRANDING.office_name,
+    office_address: OFFICE_BRANDING.office_address,
+    office_phone: OFFICE_BRANDING.office_phone,
+    office_phone2: OFFICE_BRANDING.office_phone2,
+    office_phone3: OFFICE_BRANDING.office_phone3,
+    office_email: OFFICE_BRANDING.office_email,
     currency: 'EGP',
     language: 'ar',
     theme: 'light',

@@ -16,6 +16,7 @@ const t = (k: string, opts?: Record<string, string>) => {
     'printKit.opponentAndCapacity': 'الخصم وصفته',
     'printKit.decision': 'القرار',
     'printKit.requiredAction': 'الاجراء المطلوب',
+    'printKit.adHocTask': 'مهمة عرضية',
     'printKit.professor': 'الأستاذ',
     'printKit.expertNameLine': 'اسم الخبير',
     'printKit.sifaNumber': 'رقم الصفة',
@@ -128,7 +129,7 @@ describe('hearing roll print', () => {
     expect(html.indexOf('2026/10/1')).toBeLessThan(html.indexOf('2026/10/22'))
   })
 
-  it('uses darker borders, gray thead, top alignment, and cell padding', () => {
+  it('uses simple roll borders, gray thead, top alignment, and cell padding', () => {
     const html = buildPrintHtml({
       title: 'كشف جلسات المحكمة',
       body: '<table class="hearings-roll" dir="rtl"></table>',
@@ -138,13 +139,14 @@ describe('hearing roll print', () => {
     })
     expect(html).toContain('hearings-roll-page')
     expect(html).toContain('border-collapse: collapse')
-    expect(html).toContain('border: 1px solid #999')
+    expect(html).toContain('border: 1px solid #ccc')
     expect(html).toContain('background-color: #f5f5f5')
-    expect(html).toContain('padding: 6px 8px')
+    expect(html).toContain('padding: 5px 6px')
     expect(html).toContain('vertical-align: top')
     expect(html).toContain('padding: 2px 0')
     expect(html).toContain('justify-content: space-between')
     expect(html).toContain('text-align: left')
+    expect(html).toContain('height: 64px')
     expect(html).not.toContain('اسم المحامي المستلم')
   })
 
@@ -265,6 +267,17 @@ describe('hearing roll print', () => {
       'ar'
     )
     expect(html.match(/class="group-header"/g)?.length).toBe(1)
+    expect(html).toContain('مهمة عرضية')
+  })
+
+  it('prints an ad-hoc task without a case number', () => {
+    const { html } = adminTasksRollTableHtml(
+      [{ due_date: '2026-11-28', venue: 'الهرم', description: 'تصوير أوراق شخصية' }],
+      t,
+      'ar'
+    )
+    expect(html).toContain('تصوير أوراق شخصية')
+    expect(html).toContain('مهمة عرضية')
   })
 
   it('uses generic admin ledger title across multiple due dates', () => {

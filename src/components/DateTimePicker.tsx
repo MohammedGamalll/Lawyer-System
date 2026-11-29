@@ -1,16 +1,21 @@
-import { useEffect, useMemo, useRef, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import {
   DATE_PICKER_MAX_YEAR,
   DATE_PICKER_MIN_YEAR,
-  daysInMonth,
+  WEEKDAY_SHORT_AR,
+  WEEKDAY_SHORT_EN,
+  calendarCells,
+  formatDate,
   parseDateParts,
   parseTimeParts,
+  parseTypedDate,
   toIsoDate,
   toIsoTime,
   weekdayName
 } from '../lib/datetime'
-import { Button, Select } from './ui'
+import { Button, Input, Select, useFloatingLayer } from './ui'
 
 const MONTHS_AR = [
   'يناير',
@@ -28,24 +33,29 @@ const MONTHS_AR = [
 ]
 const MONTHS_EN = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
 
-function OpenOnLabel({ children }: { children: ReactNode }) {
+function OpenOnLabel({ children, onOpen }: { children: ReactNode; onOpen?: () => void }) {
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const n = ref.current
     if (!n) return
     const open = () => {
-      const sel = n.querySelector('select') as (HTMLSelectElement & { showPicker?: () => void }) | null
+      onOpen?.()
+      const sel = n.querySelector('input, select, button') as HTMLElement | null
       sel?.focus()
-      sel?.showPicker?.()
     }
     n.addEventListener('open-on-label', open)
     return () => n.removeEventListener('open-on-label', open)
-  }, [])
+  }, [onOpen])
   return (
     <div ref={ref} data-open-on-label>
       {children}
     </div>
   )
+}
+
+function shiftMonth(y: number, m: number, delta: number) {
+  const d = new Date(y, m - 1 + delta, 1)
+  return { y: d.getFullYear(), m: d.getMonth() + 1 }
 }
 
 export function DatePicker({
@@ -60,12 +70,56 @@ export function DatePicker({
   const months = lang === 'en' ? MONTHS_EN : MONTHS_AR
   const now = new Date()
   const parsed = parseDateParts(value ? String(value) : '')
-  const empty = !parsed
-  const y = parsed?.y ?? now.getFullYear()
-  const m = parsed?.m ?? now.getMonth() + 1
-  const d = parsed?.d ?? now.getDate()
-  const dim = daysInMonth(y, m)
-  const day = Math.min(d, dim)
+  const [open, setOpen] = useState(false)
+  const [typed, setTyped] = useState(() => (parsed ? formatDate(toIsoDate(parsed.y, parsed.m, parsed.d), lang) : ''))
+  const [view, setView] = useState(() => ({
+    y: parsed?.y ?? now.getFullYear(),
+    m: parsed?.m ?? now.getMonth() + 1
+  }))
+  const box = useRef<HTMLDivElement>(null)
+  const popover = useRef<HTMLDivElement>(null)
+  const [pos, setPos] = useState({ top: 0, left: 0 })
+  const layer = useFloatingLayer()
+
+  useEffect(() => {
+    const next = parseDateParts(value ? String(value) : '')
+    setTyped(next ? formatDate(toIsoDate(next.y, next.m, next.d), lang) : '')
+    if (next) setView({ y: next.y, m: next.m })
+  }, [value, lang])
+
+  useLayoutEffect(() => {
+    if (!open || !box.current) return
+    const place = () => {
+      const r = box.current!.getBoundingClientRect()
+      const width = 280
+      const height = 320
+      let top = r.bottom + 6
+      if (top + height > window.innerHeight - 8) top = Math.max(8, r.top - height - 6)
+      let left = r.right - width
+      if (left < 8) left = 8
+      if (left + width > window.innerWidth - 8) left = window.innerWidth - width - 8
+      setPos({ top, left })
+    }
+    place()
+    window.addEventListener('resize', place)
+    window.addEventListener('scroll', place, true)
+    return () => {
+      window.removeEventListener('resize', place)
+      window.removeEventListener('scroll', place, true)
+    }
+  }, [open, view.y, view.m])
+
+  useEffect(() => {
+    if (!open) return
+    const onDoc = (e: MouseEvent) => {
+      const t = e.target as Node
+      if (box.current?.contains(t) || popover.current?.contains(t)) return
+      setOpen(false)
+    }
+    document.addEventListener('mousedown', onDoc)
+    return () => document.removeEventListener('mousedown', onDoc)
+  }, [open])
+
   const years = useMemo(() => {
     const out: number[] = []
     const top = Math.max(DATE_PICKER_MAX_YEAR, parsed?.y || 0, now.getFullYear())
@@ -73,49 +127,143 @@ export function DatePicker({
     return out
   }, [now.getFullYear(), parsed?.y])
 
-  const set = (ny: number, nm: number, nd: number) => {
-    const max = daysInMonth(ny, nm)
-    onChange(toIsoDate(ny, nm, Math.min(nd, max)))
+  const cells = calendarCells(view.y, view.m)
+  const selected = parsed ? toIsoDate(parsed.y, parsed.m, parsed.d) : ''
+  const todayIso = toIsoDate(now.getFullYear(), now.getMonth() + 1, now.getDate())
+
+  const commit = (iso: string) => {
+    onChange(iso)
+    setTyped(formatDate(iso, lang))
+    setOpen(false)
   }
 
+  const applyTyped = () => {
+    const iso = parseTypedDate(typed)
+    if (iso) commit(iso)
+    else setTyped(parsed ? formatDate(toIsoDate(parsed.y, parsed.m, parsed.d), lang) : '')
+  }
+
+  const weekShort = lang === 'en' ? WEEKDAY_SHORT_EN : WEEKDAY_SHORT_AR
+
   return (
-    <OpenOnLabel>
-    <div className="flex flex-wrap items-center gap-1.5">
-      <Select className="w-[5.5rem] min-w-[5.5rem]" value={empty ? '' : String(day)} onChange={(e) => set(y, m, Number(e.target.value))}>
-        {empty && <option value="">{t('cal.pickDay')}</option>}
-        {Array.from({ length: dim }, (_, i) => i + 1).map((n) => (
-          <option key={n} value={n}>
-            {n}
-          </option>
-        ))}
-      </Select>
-      <Select className="min-w-[120px] flex-1" value={empty ? '' : String(m)} onChange={(e) => set(y, Number(e.target.value), day)}>
-        {empty && <option value="">{t('cal.pickMonth')}</option>}
-        {months.map((name, i) => (
-          <option key={name} value={i + 1}>
-            {name}
-          </option>
-        ))}
-      </Select>
-      <Select className="w-[7.5rem] min-w-[7.5rem]" value={empty ? '' : String(y)} onChange={(e) => set(Number(e.target.value), m, day)}>
-        {empty && <option value="">{t('cal.pickYear')}</option>}
-        {years.map((n) => (
-          <option key={n} value={n}>
-            {n}
-          </option>
-        ))}
-      </Select>
-      <Button type="button" variant="outline" size="sm" onClick={() => onChange(toIsoDate(now.getFullYear(), now.getMonth() + 1, now.getDate()))}>
-        {t('cal.today')}
-      </Button>
-      {!empty ? (
-        <span className="whitespace-nowrap text-sm font-semibold text-navy-800 dark:text-navy-100">
-          {t(`cal.weekdays.${new Date(y, m - 1, day).getDay()}`, {
-            defaultValue: weekdayName(toIsoDate(y, m, day), lang)
-          })}
-        </span>
-      ) : null}
-    </div>
+    <OpenOnLabel onOpen={() => setOpen(true)}>
+      <div ref={box} className={`relative w-full min-w-0 ${open ? 'z-30' : 'z-0'}`}>
+        <Input
+          className="relative z-[1] min-h-9 w-full min-w-0 px-2"
+          dir="ltr"
+          value={typed}
+          placeholder="dd/mm/yyyy"
+          onChange={(e) => setTyped(e.target.value)}
+          onFocus={() => setOpen(true)}
+          onClick={() => setOpen(true)}
+          onPointerDown={() => setOpen(true)}
+          onBlur={applyTyped}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault()
+              applyTyped()
+            }
+            if (e.key === 'Escape') setOpen(false)
+          }}
+        />
+        {open
+          ? createPortal(
+              <div
+                ref={popover}
+                data-floating-menu
+                className="pointer-events-auto fixed z-[80] w-[280px] rounded-md border border-navy-200 bg-white p-2 shadow-lg dark:border-navy-700 dark:bg-navy-900"
+                style={{ top: pos.top, left: pos.left }}
+                onMouseDown={(e) => e.preventDefault()}
+                onPointerDown={(e) => e.stopPropagation()}
+              >
+                <div className="mb-2 flex items-center gap-1">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="px-2"
+                    onClick={() => setView((v) => shiftMonth(v.y, v.m, -1))}
+                  >
+                    ‹
+                  </Button>
+                  <Select
+                    className="min-w-0 flex-1"
+                    value={String(view.m)}
+                    onChange={(e) => setView((v) => ({ ...v, m: Number(e.target.value) }))}
+                  >
+                    {months.map((name, i) => (
+                      <option key={name} value={i + 1}>
+                        {name}
+                      </option>
+                    ))}
+                  </Select>
+                  <Select
+                    className="w-[5.75rem] shrink-0"
+                    value={String(view.y)}
+                    onChange={(e) => setView((v) => ({ ...v, y: Number(e.target.value) }))}
+                  >
+                    {years.map((n) => (
+                      <option key={n} value={n}>
+                        {n}
+                      </option>
+                    ))}
+                  </Select>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="px-2"
+                    onClick={() => setView((v) => shiftMonth(v.y, v.m, 1))}
+                  >
+                    ›
+                  </Button>
+                </div>
+                <div className="grid grid-cols-7 gap-0.5 text-center text-[11px] font-semibold text-navy-600">
+                  {weekShort.map((d) => (
+                    <div key={d} className="py-1">
+                      {d}
+                    </div>
+                  ))}
+                </div>
+                <div className="grid grid-cols-7 gap-0.5">
+                  {cells.map((day, i) => {
+                    if (!day) return <div key={`e-${i}`} className="h-8" />
+                    const iso = toIsoDate(view.y, view.m, day)
+                    const isSel = iso === selected
+                    const isToday = iso === todayIso
+                    return (
+                      <button
+                        key={iso}
+                        type="button"
+                        className={`h-8 rounded text-sm ${
+                          isSel
+                            ? 'bg-navy-800 text-white'
+                            : isToday
+                              ? 'border border-navy-400 font-semibold'
+                              : 'hover:bg-navy-50 dark:hover:bg-navy-800'
+                        }`}
+                        onClick={() => commit(iso)}
+                      >
+                        {day}
+                      </button>
+                    )
+                  })}
+                </div>
+                <div className="mt-2 flex justify-between">
+                  <Button type="button" variant="outline" size="sm" onClick={() => commit(todayIso)}>
+                    {t('cal.today')}
+                  </Button>
+                  {!parsed ? null : (
+                    <span className="self-center text-xs font-semibold text-navy-700 dark:text-navy-100">
+                      {weekdayName(toIsoDate(parsed.y, parsed.m, parsed.d), lang)}
+                    </span>
+                  )}
+                </div>
+              </div>,
+              layer || document.body
+            )
+          : null}
+      </div>
     </OpenOnLabel>
   )
 }
@@ -144,30 +292,30 @@ export function TimePicker({
 
   return (
     <OpenOnLabel>
-    <div className="flex flex-wrap items-center gap-1.5">
-      <Select className="w-[80px]" value={empty ? '' : String(h12)} onChange={(e) => set(Number(e.target.value), min, isPm)}>
-        {empty && <option value="">{t('cal.hour')}</option>}
-        {Array.from({ length: 12 }, (_, i) => i + 1).map((n) => (
-          <option key={n} value={n}>
-            {n}
-          </option>
-        ))}
-      </Select>
-      <span className="text-navy-400">:</span>
-      <Select className="w-[80px]" value={empty ? '' : String(min)} onChange={(e) => set(h12, Number(e.target.value), isPm)}>
-        {empty && <option value="">{t('cal.minute')}</option>}
-        {Array.from({ length: 60 }, (_, i) => i).map((n) => (
-          <option key={n} value={n}>
-            {String(n).padStart(2, '0')}
-          </option>
-        ))}
-      </Select>
-      <Select className="w-[110px]" value={empty ? '' : isPm ? 'pm' : 'am'} onChange={(e) => set(h12, min, e.target.value === 'pm')}>
-        {empty && <option value="">{t('cal.period')}</option>}
-        <option value="am">{lang === 'en' ? 'AM' : 'صباحاً'}</option>
-        <option value="pm">{lang === 'en' ? 'PM' : 'مساءً'}</option>
-      </Select>
-    </div>
+      <div className="flex min-w-0 flex-wrap items-center gap-1">
+        <Select className="w-[3.4rem] min-w-0 px-1" value={empty ? '' : String(h12)} onChange={(e) => set(Number(e.target.value), min, isPm)}>
+          {empty && <option value="">{t('cal.hour')}</option>}
+          {Array.from({ length: 12 }, (_, i) => i + 1).map((n) => (
+            <option key={n} value={n}>
+              {n}
+            </option>
+          ))}
+        </Select>
+        <span className="text-navy-400">:</span>
+        <Select className="w-[3.6rem] min-w-0 px-1" value={empty ? '' : String(min)} onChange={(e) => set(h12, Number(e.target.value), isPm)}>
+          {empty && <option value="">{t('cal.minute')}</option>}
+          {Array.from({ length: 60 }, (_, i) => i).map((n) => (
+            <option key={n} value={n}>
+              {String(n).padStart(2, '0')}
+            </option>
+          ))}
+        </Select>
+        <Select className="w-[4.2rem] min-w-0 px-1" value={empty ? '' : isPm ? 'pm' : 'am'} onChange={(e) => set(h12, min, e.target.value === 'pm')}>
+          {empty && <option value="">{t('cal.period')}</option>}
+          <option value="am">{lang === 'en' ? 'AM' : 'ص'}</option>
+          <option value="pm">{lang === 'en' ? 'PM' : 'م'}</option>
+        </Select>
+      </div>
     </OpenOnLabel>
   )
 }

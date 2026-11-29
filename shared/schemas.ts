@@ -204,7 +204,7 @@ export const hearingSchema = z.object({
   previous_decision: optStr,
   hall: optStr,
   floor: optStr,
-  venue: optStr,
+  venue: reqStr,
   expert_name: optStr,
   expert_office: optStr,
   lawyer_id: optId,
@@ -234,7 +234,7 @@ export const expertHearingSchema = z.object({
   hearing_time: optStr,
   expert_office: optStr,
   expert_name: optStr,
-  venue: optStr,
+  venue: reqStr,
   floor: optStr,
   hall: optStr,
   previous_action: optStr,
@@ -273,8 +273,7 @@ export const taskSchema = z
     opponent_phone: optStr
   })
   .superRefine((val, ctx) => {
-    const kind = String(val.work_kind || '').trim()
-    if (kind !== 'execution' && !String(val.venue || '').trim()) {
+    if (!String(val.venue || '').trim()) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, message: msg.required, path: ['venue'] })
     }
   })

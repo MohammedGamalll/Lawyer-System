@@ -2,12 +2,12 @@ import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { invoke } from '../lib/api'
 import { useApp } from '../store'
-import { Button, Card, Field, Modal, PageHeader, Select, Textarea } from '../components/ui'
-import { formatCell, formatDate, formatDateTime } from '../lib/datetime'
+import { Button, Card, Field, PageHeader, Select } from '../components/ui'
+import { formatDate, formatDateTime } from '../lib/datetime'
 import { formatProgramCode, courtParts } from '../lib/courtNumber'
 import { CourtNumberText } from '../components/CourtNumberText'
 import { onDataChanged } from '../lib/bus'
-import { cairoAddDays, cairoTodayIso } from '@shared/cairoDate'
+import { cairoTodayIso } from '@shared/cairoDate'
 import { stripBidiMarks } from '@shared/rtlBidi'
 import { compactTableHtml, courtNumberPrint, escPrint, sendPrint } from '../lib/printKit'
 import { DatePicker } from '../components/DateTimePicker'
@@ -37,7 +37,7 @@ type Note = {
   reminder_at?: string | null
 }
 
-type TaskRow = Record<string, unknown>
+type RecordRow = Record<string, unknown>
 
 function isTaskNote(n: Note) {
   return String(n.related_type || n.type || '') === 'task' && Boolean(n.related_id)
@@ -56,13 +56,14 @@ function openRelated(n: Note, setPage: (p: string, m?: Record<string, unknown>) 
   const id = String(n.related_id || '')
   if (kind === 'case' && id) setPage('caseProfile', { id })
   else if (kind === 'hearing' && id) setPage('hearings', { edit_id: id })
+  else if (kind === 'task' && id) setPage('tasks', { edit_id: id })
   else if (kind === 'appointment') setPage('appointments')
   else if (kind === 'client' && id) setPage('clientProfile', { id })
   else if (kind === 'poa') setPage('poa')
   else if (kind === 'reminder') setPage('reminders')
 }
 
-function partiesLine(row: TaskRow | Note) {
+function partiesLine(row: RecordRow | Note) {
   return [row.client_name, row.opponent_name].map((v) => String(v || '').trim()).filter(Boolean).join(' / ')
 }
 
@@ -74,6 +75,10 @@ function alertKindLabel(n: Note, t: (key: string, opts?: { defaultValue?: string
   const k = alertKind(n)
   if (!k) return ''
   return t(`types.${k}`, { defaultValue: k })
+}
+
+function taskPage(row: RecordRow) {
+  return String(row.work_kind || '') === 'execution' ? 'execution' : 'tasks'
 }
 
 function AlertBodyText({ text }: { text: string }) {
@@ -102,30 +107,28 @@ function AlertBodyText({ text }: { text: string }) {
   )
 }
 
-function TaskAlertActions({
+function AlertRowActions({
   busy,
-  onPostpone,
-  onEdit,
-  onComplete
+  onComplete,
+  onCompleteAndRoll,
+  onEdit
 }: {
   busy: boolean
-  onPostpone: () => void
-  onEdit?: () => void
   onComplete: () => void
+  onCompleteAndRoll: () => void
+  onEdit: () => void
 }) {
   const { t } = useTranslation()
   return (
-    <div className="flex flex-wrap gap-1" onClick={(e) => e.stopPropagation()}>
-      <Button type="button" variant="outline" className="h-8 px-2 text-xs" disabled={busy} onClick={onPostpone}>
-        {t('alerts.postponeTomorrow')}
-      </Button>
-      {onEdit ? (
-        <Button type="button" variant="outline" className="h-8 px-2 text-xs" disabled={busy} onClick={onEdit}>
-          {t('alerts.editStatement')}
-        </Button>
-      ) : null}
+    <div className="mt-1 flex flex-wrap gap-1" onClick={(e) => e.stopPropagation()}>
       <Button type="button" className="h-8 px-2 text-xs" disabled={busy} onClick={onComplete}>
         {t('alerts.complete')}
+      </Button>
+      <Button type="button" variant="outline" className="h-8 px-2 text-xs" disabled={busy} onClick={onCompleteAndRoll}>
+        {t('alerts.completeAndRoll')}
+      </Button>
+      <Button type="button" variant="outline" className="h-8 px-2 text-xs" disabled={busy} onClick={onEdit}>
+        {t('alerts.editStatement')}
       </Button>
     </div>
   )
@@ -136,9 +139,6 @@ export function AlertsPage() {
   const { toast, setPage } = useApp()
   const [rows, setRows] = useState<Note[]>([])
   const [hideDone, setHideDone] = useState(true)
-  const [taskNote, setTaskNote] = useState<Note | null>(null)
-  const [task, setTask] = useState<TaskRow | null>(null)
-  const [statement, setStatement] = useState('')
   const [busy, setBusy] = useState(false)
   const [picked, setPicked] = useState<Record<string, boolean>>({})
   const [typeFilter, setTypeFilter] = useState('')
@@ -211,34 +211,36 @@ export function AlertsPage() {
     }
   }
 
-  const openTask = async (n: Note) => {
-    setTaskNote(n)
-    setTask(null)
-    setStatement('')
+  const openTaskEdit = async (n: Note) => {
     try {
-      const row = await invoke<TaskRow>('tasks:get', String(n.related_id))
-      setTask(row)
-      setStatement(String(row.description || row.title || ''))
+      const row = await invoke<RecordRow>('tasks:get', String(n.related_id))
+      setPage(taskPage(row), { edit_id: String(row.id), work_kind: row.work_kind })
     } catch (e) {
       toast((e as Error).message, 'err')
-      setTaskNote(null)
     }
   }
 
-  const saveTask = async (patch: Record<string, unknown>, closeAlert = false, note = taskNote, row = task) => {
-    if (!note || !row) return
+  const completeTask = async (n: Note, rollNext: boolean) => {
     setBusy(true)
     try {
-      await invoke('tasks:update', String(row.id), { ...row, ...patch })
-      if (closeAlert) await invoke('notifications:read', note.id, true)
+      const row = await invoke<RecordRow>('tasks:get', String(n.related_id))
+      await invoke('tasks:update', String(row.id), { ...row, status: 'completed' })
+      await invoke('notifications:read', n.id, true)
       toast(t('savedOk'))
-      if (closeAlert) {
-        setTaskNote(null)
-        setTask(null)
-      } else if (taskNote?.id === note.id) {
-        const next = await invoke<TaskRow>('tasks:get', String(row.id))
-        setTask(next)
-        setStatement(String(next.description || next.title || ''))
+      if (rollNext) {
+        setPage(taskPage(row), {
+          create: true,
+          work_kind: row.work_kind,
+          prefill: {
+            case_id: row.case_id,
+            client_id: row.client_id,
+            venue: row.venue,
+            work_kind: row.work_kind || 'admin',
+            assignee_id: row.assignee_id,
+            hearing_id: row.hearing_id,
+            execution_kind: row.execution_kind
+          }
+        })
       }
       load()
     } catch (e) {
@@ -248,42 +250,31 @@ export function AlertsPage() {
     }
   }
 
-  const actFromRow = async (n: Note, kind: 'postpone' | 'complete' | 'edit') => {
-    if (kind === 'edit') {
-      await openTask(n)
-      return
-    }
+  const completeHearing = async (n: Note, rollNext: boolean) => {
     setBusy(true)
     try {
-      const row = await invoke<TaskRow>('tasks:get', String(n.related_id))
-      if (kind === 'postpone') {
-        await saveTask(
-          {
-            due_date: cairoAddDays(cairoTodayIso(), 1),
-            status: String(row.status) === 'overdue' ? 'not_done' : row.status
-          },
-          false,
-          n,
-          row
-        )
-      } else {
-        await saveTask({ status: 'completed' }, true, n, row)
-      }
-    } catch (e) {
-      toast((e as Error).message, 'err')
-      setBusy(false)
-    }
-  }
-
-  const completeHearingRow = async (n: Note) => {
-    setBusy(true)
-    try {
+      let row: RecordRow | null = null
       if (n.related_id) {
+        row = await invoke<RecordRow>('hearings:get', String(n.related_id)).catch(() => null)
         await invoke('hearings:complete', String(n.related_id), n.id)
       } else {
         await invoke('notifications:read', n.id, true)
       }
       toast(t('savedOk'))
+      if (rollNext && row) {
+        setPage('hearings', {
+          create: true,
+          prefill: {
+            case_id: row.case_id,
+            venue: row.venue,
+            lawyer_id: row.lawyer_id,
+            hearing_type: row.hearing_type,
+            hall: row.hall,
+            floor: row.floor,
+            status: 'upcoming'
+          }
+        })
+      }
       load()
     } catch (e) {
       toast((e as Error).message, 'err')
@@ -318,11 +309,7 @@ export function AlertsPage() {
             >
               {t('alerts.markAll')}
             </Button>
-            <Button
-              variant="outline"
-              disabled={!visible.length}
-              onClick={() => void printPicked()}
-            >
+            <Button variant="outline" disabled={!visible.length} onClick={() => void printPicked()}>
               {t('alerts.printSelected')}
             </Button>
           </span>
@@ -351,10 +338,7 @@ export function AlertsPage() {
         </div>
         <ul className="divide-y divide-navy-100 dark:divide-navy-800">
           {visible.map((n) => (
-            <li
-              key={n.id}
-              className={`flex items-start gap-3 px-1 py-3 ${n.is_read ? 'opacity-50' : ''}`}
-            >
+            <li key={n.id} className={`flex items-start gap-3 px-1 py-3 ${n.is_read ? 'opacity-50' : ''}`}>
               <label className="mt-1 flex items-center gap-2 text-sm">
                 <input
                   type="checkbox"
@@ -363,116 +347,50 @@ export function AlertsPage() {
                 />
                 <span className="sr-only">{t('alerts.selectRow')}</span>
               </label>
-              <button
-                type="button"
-                className="min-w-0 flex-1 text-start"
-                onClick={() => (isTaskNote(n) ? void openTask(n) : openRelated(n, setPage))}
-              >
-                <div className="font-semibold">{n.title}</div>
-                <div className="text-sm font-bold">
-                  <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>
-                    {formatProgramCode(n) || '—'}
-                  </span>
-                </div>
-                {partiesLine(n) ? <div className="text-sm">{partiesLine(n)}</div> : null}
-                {courtParts(n).office ? (
-                  <div className="text-sm">
-                    <CourtNumberText row={n} />
+              <div className="min-w-0 flex-1 text-start">
+                <button
+                  type="button"
+                  className="w-full text-start"
+                  onClick={() => (isTaskNote(n) ? void openTaskEdit(n) : openRelated(n, setPage))}
+                >
+                  <div className="font-semibold">{n.title}</div>
+                  <div className="text-sm font-bold">
+                    <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>
+                      {formatProgramCode(n) || '—'}
+                    </span>
                   </div>
-                ) : null}
-                {n.body ? <AlertBodyText text={n.body} /> : null}
-                <div className="text-xs text-navy-400">
+                  {partiesLine(n) ? <div className="text-sm">{partiesLine(n)}</div> : null}
+                  {courtParts(n).office ? (
+                    <div className="text-sm">
+                      <CourtNumberText row={n} />
+                    </div>
+                  ) : null}
+                  {n.body ? <AlertBodyText text={n.body} /> : null}
+                </button>
+                <div className="mt-1 text-xs text-navy-400">
                   {formatDate(alertEventDate(n), i18n.language) || formatDateTime(n.created_at, i18n.language)}
                 </div>
-              </button>
-              {isTaskNote(n) ? (
-                <TaskAlertActions
-                  busy={busy}
-                  onPostpone={() => void actFromRow(n, 'postpone')}
-                  onEdit={() => void actFromRow(n, 'edit')}
-                  onComplete={() => void actFromRow(n, 'complete')}
-                />
-              ) : isHearingNote(n) ? (
-                <div className="flex flex-wrap gap-1" onClick={(e) => e.stopPropagation()}>
-                  <Button
-                    type="button"
-                    className="h-8 px-2 text-xs"
-                    disabled={busy}
-                    onClick={() => void completeHearingRow(n)}
-                  >
-                    {t('alerts.hearingDone')}
-                  </Button>
-                </div>
-              ) : null}
+                {isTaskNote(n) ? (
+                  <AlertRowActions
+                    busy={busy}
+                    onComplete={() => void completeTask(n, false)}
+                    onCompleteAndRoll={() => void completeTask(n, true)}
+                    onEdit={() => void openTaskEdit(n)}
+                  />
+                ) : isHearingNote(n) ? (
+                  <AlertRowActions
+                    busy={busy}
+                    onComplete={() => void completeHearing(n, false)}
+                    onCompleteAndRoll={() => void completeHearing(n, true)}
+                    onEdit={() => openRelated(n, setPage)}
+                  />
+                ) : null}
+              </div>
             </li>
           ))}
           {!visible.length ? <li className="px-1 py-8 text-center text-navy-400">{t('noData')}</li> : null}
         </ul>
       </Card>
-      <Modal
-        open={Boolean(taskNote)}
-        title={t('alerts.taskDetails')}
-        onClose={() => {
-          setTaskNote(null)
-          setTask(null)
-        }}
-        wide
-      >
-        {task ? (
-          <div className="space-y-3 text-sm">
-            <div>
-              <strong>{t('fields.program_code')}:</strong>{' '}
-              <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>
-                {formatProgramCode(task) || '—'}
-              </span>
-              {' — '}
-              <CourtNumberText row={task} />
-            </div>
-            <div>
-              <strong>{t('fields.parties')}:</strong> {partiesLine(task) || '—'}
-            </div>
-            <div>
-              <strong>{t('fields.hearingCourt')}:</strong> {String(task.court || task.venue || '—')}
-            </div>
-            <div>
-              <strong>{t('fields.due_date')}:</strong> {formatCell('due_date', task.due_date, i18n.language, t)}
-            </div>
-            <div>
-              <strong>{t('fields.status')}:</strong> {formatCell('status', task.status, i18n.language, t)}
-            </div>
-            {task.notes ? (
-              <div>
-                <strong>{t('fields.notes')}:</strong> {String(task.notes)}
-              </div>
-            ) : null}
-            <Field label={t('alerts.editStatement')}>
-              <Textarea value={statement} onChange={(e) => setStatement(e.target.value)} />
-            </Field>
-            <div className="flex flex-wrap justify-end gap-2">
-              <TaskAlertActions
-                busy={busy}
-                onPostpone={() =>
-                  void saveTask({
-                    due_date: cairoAddDays(cairoTodayIso(), 1),
-                    status: String(task.status) === 'overdue' ? 'not_done' : task.status
-                  })
-                }
-                onComplete={() => void saveTask({ status: 'completed', description: statement.trim() || task.description }, true)}
-              />
-              <Button
-                type="button"
-                variant="outline"
-                disabled={busy || !statement.trim()}
-                onClick={() => void saveTask({ description: statement.trim() })}
-              >
-                {t('save')}
-              </Button>
-            </div>
-          </div>
-        ) : (
-          <div className="text-sm text-navy-500">{t('loading')}</div>
-        )}
-      </Modal>
     </div>
   )
 }

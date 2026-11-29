@@ -110,17 +110,18 @@ export function buildPrintHtml(opts: {
   .print-card-block .pc-notes { margin-top: 8px; }
   .print-card-block .pc-dots { letter-spacing: 1px; color: #5b6b7c; }
   .pc-empty { color: #5b6b7c; padding: 8px 0; }
+  body.hearings-roll-page .gold { color: #122f4d; font-weight: 700; }
   body.hearings-roll-page .head.hr-head {
     display: flex;
     flex-direction: row;
     justify-content: space-between;
     align-items: flex-start;
-    gap: 16px;
-    min-height: 118px;
-    border-bottom: none;
+    gap: 12px;
+    min-height: 72px;
+    border-bottom: 1px solid #bbb;
     position: relative;
-    margin-bottom: 4px;
-    padding-bottom: 4px;
+    margin-bottom: 6px;
+    padding-bottom: 6px;
   }
   body.hearings-roll-page .head.hr-head .head-office {
     padding-inline-end: 120px;
@@ -135,9 +136,9 @@ export function buildPrintHtml(opts: {
     transform: translateX(-50%);
   }
   body.hearings-roll-page .head.hr-head img.logo {
-    height: 110px;
-    max-width: 110px;
-    border-radius: 50%;
+    height: 64px;
+    max-width: 64px;
+    border-radius: 0;
   }
   body.hearings-roll-page table.hearings-roll .hr-program-code {
     font-size: 18pt;
@@ -162,8 +163,8 @@ export function buildPrintHtml(opts: {
   }
   table.hearings-roll th,
   table.hearings-roll td {
-    border: 1px solid #999;
-    padding: 6px 8px;
+    border: 1px solid #ccc;
+    padding: 5px 6px;
     text-align: right;
     vertical-align: top;
     white-space: normal;
@@ -183,10 +184,11 @@ export function buildPrintHtml(opts: {
     font-size: ${sheetFonts.th};
   }
   table.hearings-roll tr.group-header td {
-    background-color: #f0f0f0;
+    background-color: #f7f7f7;
     text-align: right;
-    font-weight: 800;
-    padding: 8px;
+    font-weight: 700;
+    padding: 5px 6px;
+    border-bottom: 1px solid #ccc;
   }
   table.hearings-roll tr {
     page-break-inside: avoid;

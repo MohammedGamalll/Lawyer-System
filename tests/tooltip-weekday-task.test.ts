@@ -35,9 +35,12 @@ describe('taskSchema venue', () => {
     }
   })
 
-  it('accepts an execution task without a venue', () => {
+  it('rejects an execution task without a venue', () => {
     const result = taskSchema.safeParse({ ...base, work_kind: 'execution' })
-    expect(result.success).toBe(true)
+    expect(result.success).toBe(false)
+    if (!result.success) {
+      expect(result.error.issues.some((i) => i.path[0] === 'venue' && i.message === msg.required)).toBe(true)
+    }
   })
 
   it('accepts an admin task with a venue', () => {

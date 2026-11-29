@@ -73,8 +73,43 @@ export function toIsoDate(y: number, m: number, d: number): string {
   return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`
 }
 
+export function calendarCells(year: number, month: number): (number | null)[] {
+  const dim = daysInMonth(year, month)
+  const first = new Date(year, month - 1, 1).getDay()
+  const cells: (number | null)[] = []
+  for (let i = 0; i < first; i++) cells.push(null)
+  for (let d = 1; d <= dim; d++) cells.push(d)
+  while (cells.length % 7) cells.push(null)
+  return cells
+}
+
+export function parseTypedDate(raw: unknown): string | null {
+  const s = String(raw ?? '')
+    .trim()
+    .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 1632))
+    .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 1776))
+  if (!s) return null
+  const iso = parseDateParts(s)
+  if (iso) {
+    if (iso.d > daysInMonth(iso.y, iso.m)) return null
+    if (iso.y < DATE_PICKER_MIN_YEAR || iso.y > DATE_PICKER_MAX_YEAR) return null
+    return toIsoDate(iso.y, iso.m, iso.d)
+  }
+  const m = s.match(/^(\d{1,2})[/\-.،](\d{1,2})[/\-.،](\d{2,4})$/)
+  if (!m) return null
+  const day = Number(m[1])
+  const month = Number(m[2])
+  let year = Number(m[3])
+  if (year < 100) year += 2000
+  if (month < 1 || month > 12 || day < 1 || day > daysInMonth(year, month)) return null
+  if (year < DATE_PICKER_MIN_YEAR || year > DATE_PICKER_MAX_YEAR) return null
+  return toIsoDate(year, month, day)
+}
+
 const AR_WEEKDAYS = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت']
 const EN_WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
+export const WEEKDAY_SHORT_AR = ['أحد', 'إثن', 'ثلا', 'أرب', 'خميس', 'جمعة', 'سبت']
+export const WEEKDAY_SHORT_EN = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa']
 
 export function weekdayName(value?: string | null, lang: string = 'ar'): string {
   const p = parseDateParts(value)
