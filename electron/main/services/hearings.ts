@@ -8,6 +8,7 @@ import type { AuthedUser } from '../ipc/helpers'
 import type { ListQuery } from '@shared/types'
 import { hearingSchema, parseSchema } from '@shared/schemas'
 import { deriveHearingStatus, stampIfEmpty } from '@shared/workStatus'
+import { upcomingAdminFromHearing } from '@shared/hearingUpcoming'
 import { rememberLookup } from './lookups'
 import { createTask } from './schedule'
 import { clampPageSize, pageKind, applyColumnFilters, orderBySql, programCodeSortSql, courtNumberSortSql } from '../db/queryLimits'
@@ -586,32 +587,7 @@ function completeSiblingHearings(
 function migrateAdminFromHearing(actor: AuthedUser, caseId: string, hearingId: string, data: Record<string, unknown>): number {
   const dueFallback =
     normalizeHearingDate(data.next_hearing_date, String(data.hearing_date)) || String(data.hearing_date || '')
-  const items: { id?: string; title: string; due_date: string }[] = []
-  const upcoming = data.upcoming_procedures as { id?: string; title?: string; description?: string; due_date?: string }[] | undefined
-  if (Array.isArray(upcoming)) {
-    for (const p of upcoming) {
-      const title = String(p?.title ?? p?.description ?? '').trim()
-      if (title.length < 2) continue
-      items.push({
-        id: String(p?.id || '').trim() || undefined,
-        title,
-        due_date: String(p.due_date || '').trim() || dueFallback
-      })
-    }
-  }
-  if (!items.length) {
-    const blob = [data.required_documents, data.next_actions]
-      .map((v) => String(v ?? '').trim())
-      .filter(Boolean)
-      .join('\n')
-    if (blob) {
-      for (const part of blob.split(/\s*[+\n؛;]\s*/).map((s) => s.replace(/\s+/g, ' ').trim())) {
-        if (part.length < 4) continue
-        if (items.some((x) => x.title === part)) continue
-        items.push({ title: part, due_date: dueFallback })
-      }
-    }
-  }
+  const items = upcomingAdminFromHearing(data, dueFallback)
   if (!items.length) return 0
   const db = getDb()
   const cs = db.prepare(`SELECT client_id, title FROM cases WHERE id = ? AND ${notDeleted()}`).get(caseId) as

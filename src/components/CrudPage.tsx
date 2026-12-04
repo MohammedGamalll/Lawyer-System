@@ -35,6 +35,7 @@ import { getListCache, listCacheKey, setListCache } from '../lib/listCache'
 import { SimilarClientModal } from './SimilarClientModal'
 import { defaultWidthCh } from '../lib/fieldWidth'
 import { hydrateCaseForm } from '../lib/caseForm'
+import { statusFromOutcome } from '@shared/workStatus'
 import { onDataChanged } from '../lib/bus'
 
 export type SetField = (name: string, value: unknown | ((prev: unknown) => unknown)) => void
@@ -121,7 +122,13 @@ export function FormFields({
                   kind={f.comboKind}
                   value={String(val)}
                   multiline={f.type === 'textarea'}
-                  onChange={(v) => onChange(f.name, v)}
+                  onChange={(v) => {
+                    onChange(f.name, v)
+                    if (f.comboKind === 'task_outcome') {
+                      const st = statusFromOutcome(v)
+                      if (st) onChange('status', st)
+                    }
+                  }}
                 />
               ) : f.type === 'textarea' ? (
                 <Textarea {...reg} value={String(val)} onChange={(e) => { reg.onChange?.(e); onChange(f.name, e.target.value) }} />

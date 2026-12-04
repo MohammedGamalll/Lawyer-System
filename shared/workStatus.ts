@@ -1,8 +1,29 @@
 import { cairoTodayIso } from './cairoDate'
 
 export const WORK_DONE_STAMP = 'تم الإنجاز'
+export const TASK_OUTCOME_NOT_DONE = 'لم ينجز'
+export const TASK_OUTCOME_POSTPONED = 'مؤجل'
 
-const TASK_CLOSED = new Set(['completed', 'cancelled'])
+export const TASK_OUTCOME_SEEDS = [
+  WORK_DONE_STAMP,
+  TASK_OUTCOME_POSTPONED,
+  TASK_OUTCOME_NOT_DONE,
+  'تحدد له',
+  'متابعة السكرتير بعد شهر'
+] as const
+
+const TASK_OUTCOME_STATUS: Record<string, string> = {
+  [WORK_DONE_STAMP]: 'completed',
+  [TASK_OUTCOME_NOT_DONE]: 'not_done',
+  [TASK_OUTCOME_POSTPONED]: 'postponed'
+}
+
+export function statusFromOutcome(notes: unknown): string | undefined {
+  const key = String(notes ?? '').trim()
+  return TASK_OUTCOME_STATUS[key]
+}
+
+const TASK_CLOSED = new Set(['completed', 'cancelled', 'postponed'])
 const HEARING_CLOSED = new Set(['done', 'cancelled', 'judged', 'client_absent', 'lawyer_absent'])
 
 export function deriveTaskStatus(dueDate: unknown, current: unknown, today = cairoTodayIso()): string {

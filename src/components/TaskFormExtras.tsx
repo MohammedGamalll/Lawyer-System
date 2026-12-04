@@ -3,8 +3,63 @@ import { useTranslation } from 'react-i18next'
 import { Button, Field, Textarea } from './ui'
 import { LookupCombo } from './LookupCombo'
 import { DatePicker } from './DateTimePicker'
+import { EntitySelect } from './EntitySelect'
 import { invoke } from '../lib/api'
-import { formatPoliceStation } from '../lib/courtNumber'
+import { formatCourtNumber, formatPoliceStation, formatProgramCode } from '../lib/courtNumber'
+import { statusFromOutcome } from '@shared/workStatus'
+import type { SetField } from './CrudPage'
+
+function applyNotes(setField: SetField, notes: string) {
+  setField('notes', notes)
+  const status = statusFromOutcome(notes)
+  if (status) setField('status', status)
+}
+
+function CaseSummary({ form }: { form: Record<string, unknown> }) {
+  const { t } = useTranslation()
+  const [row, setRow] = useState<Record<string, unknown> | null>(null)
+  const caseId = String(form.case_id || '')
+
+  useEffect(() => {
+    if (!caseId) {
+      setRow(null)
+      return
+    }
+    invoke<Record<string, unknown>>('cases:get', caseId)
+      .then(setRow)
+      .catch(() => setRow(null))
+  }, [caseId])
+
+  if (!caseId || !row) return null
+  const opps = (row.opponents as { full_name?: string }[]) || []
+  const opponents = [row.opponent_name, ...opps.map((o) => o.full_name)]
+    .map((v) => String(v || '').trim())
+    .filter(Boolean)
+    .filter((v, i, a) => a.indexOf(v) === i)
+    .join(' / ')
+  const bits = [
+    [t('fields.court'), row.court],
+    [t('fields.circuit'), row.circuit],
+    [t('fields.opponent_name'), opponents],
+    [t('fields.court_number'), formatCourtNumber(row)],
+    [t('fields.program_code'), formatProgramCode(row)],
+    [t('fields.venue'), form.venue || row.session_place]
+  ].filter(([, v]) => String(v || '').trim())
+
+  return (
+    <div className="mb-2 w-full rounded-md border border-navy-100 bg-navy-50 px-3 py-2 text-sm dark:border-navy-700 dark:bg-navy-800/40">
+      <div className="mb-1 text-xs font-bold text-navy-600 dark:text-navy-200">{t('caseForm.caseSummary')}</div>
+      <div className="flex flex-wrap gap-x-4 gap-y-1">
+        {bits.map(([label, value]) => (
+          <div key={String(label)}>
+            <span className="text-navy-500">{label}: </span>
+            <span className="font-semibold">{String(value)}</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
 
 export function TaskFormExtras({
   form,
@@ -13,7 +68,7 @@ export function TaskFormExtras({
   allowAdHoc = false
 }: {
   form: Record<string, unknown>
-  setField: (name: string, value: unknown) => void
+  setField: SetField
   workKind: string
   allowAdHoc?: boolean
 }) {
@@ -21,6 +76,7 @@ export function TaskFormExtras({
   const [opp, setOpp] = useState({ name: '', address: '', phone: '' })
   const kind = String(form.execution_kind || '')
   const criminal = workKind === 'execution' && /جنائي|criminal/i.test(kind)
+  const execution = workKind === 'execution'
 
   useEffect(() => {
     const caseId = String(form.case_id || '')
@@ -32,7 +88,7 @@ export function TaskFormExtras({
       .then((row) => {
         const clientId = String(row.client_id || '')
         if (clientId) setField('client_id', clientId)
-        if (workKind !== 'execution') return
+        if (!execution) return
         const opps = (row.opponents as { full_name?: string; address?: string; phone?: string }[]) || []
         const primary = opps[0]
         const name = String(row.opponent_name || primary?.full_name || '')
@@ -75,10 +131,52 @@ export function TaskFormExtras({
     </div>
   ) : null
 
-  if (workKind !== 'execution') return adHocBox
+  const notesField = (
+    <div className="w-full basis-full">
+      <Field label={t('printKit.whatWasDone')}>
+        <LookupCombo
+          kind="task_outcome"
+          multiline
+          value={String(form.notes || '')}
+          onChange={(v) => applyNotes(setField, v)}
+        />
+      </Field>
+    </div>
+  )
+
+  if (!execution) {
+    return (
+      <div className="mb-2 space-y-2">
+        {adHocBox}
+        <CaseSummary form={form} />
+      </div>
+    )
+  }
 
   return (
     <div className="mb-2 space-y-2">
+      <CaseSummary form={form} />
+      <div className="flex flex-wrap items-end gap-2">
+        <div className="w-[10rem]">
+          <Field label={t('fields.due_date')} required>
+            <DatePicker value={String(form.due_date || '')} onChange={(iso) => setField('due_date', iso)} />
+          </Field>
+        </div>
+        <div className="min-w-[12rem] flex-1">
+          <Field label={t('fields.venue')} required>
+            <LookupCombo kind="venue" value={String(form.venue || '')} onChange={(v) => setField('venue', v)} />
+          </Field>
+        </div>
+        <div className="min-w-[12rem] flex-1">
+          <Field label={t('fields.client_id')}>
+            <EntitySelect
+              kind="clients"
+              value={form.client_id as string | number | undefined}
+              onChange={(v) => setField('client_id', v === '' ? '' : v)}
+            />
+          </Field>
+        </div>
+      </div>
       <Field label={t('fields.execution_kind')}>
         <div className="flex flex-wrap gap-2">
           {(['مدني', 'جنائي'] as const).map((opt) => (
@@ -96,6 +194,7 @@ export function TaskFormExtras({
       <Field label={t('fields.execution_action')} required>
         <LookupCombo
           kind="execution_action"
+          multiline
           value={String(form.description || '')}
           onChange={(v) => setField('description', v)}
         />
@@ -140,11 +239,6 @@ export function TaskFormExtras({
               value={String(form.police_station || '')}
               onChange={(v) => setField('police_station', formatPoliceStation(v) || v)}
             />
-          </Field>
-        </div>
-        <div className="w-[12rem]">
-          <Field label={t('fields.venue')}>
-            <LookupCombo kind="venue" value={String(form.venue || '')} onChange={(v) => setField('venue', v)} />
           </Field>
         </div>
         <div className="w-[12rem]">
@@ -195,9 +289,7 @@ export function TaskFormExtras({
           onChange={(e) => setField('judgment_text', e.target.value)}
         />
       </Field>
-      <Field label={t('fields.notes')}>
-        <Textarea rows={3} value={String(form.notes || '')} onChange={(e) => setField('notes', e.target.value)} />
-      </Field>
+      {notesField}
     </div>
   )
 }

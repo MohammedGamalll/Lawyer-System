@@ -86,7 +86,7 @@ describe('hearing roll print', () => {
     expect(html).toContain('اسم الخبير: محمد الخبير')
     expect(html).toContain('حافظة مستندات')
     expect(html).toContain('تأجيل للمرافعة')
-    expect(html).toContain('الأستاذ / ........................................................................')
+    expect(html).not.toContain('الأستاذ / ........................................................................')
     expect(html).not.toContain('الأستاذ / محمد')
     expect(html).toContain('class="group-header"')
     expect(html).toContain('hr-program-code')
@@ -162,9 +162,9 @@ describe('hearing roll print', () => {
     })
     expect(html).toContain('0100 — 0111')
     expect(html).toContain('2026-09-21 09:15')
+    expect(html).toContain('<div class="gold">كشف جلسات المحكمة</div><div class="print-sheet-date">2026-09-21 09:15</div>')
     expect(html).toContain('unicode-bidi: isolate')
     expect(html).toContain('class="muted"')
-    expect(html).toContain('class="gold"')
   })
 
   it('builds an execution roll with address column and execution fields', () => {
@@ -229,7 +229,6 @@ describe('hearing roll print', () => {
     expect(html).toContain('إيداع اعلان محضري')
     expect(html).toContain('جنوب القاهرة')
     expect(html).toContain('أعمال إدارية يوم')
-    expect(html).not.toContain('محكمة جنوب')
     expect(sheetTitle).toContain('أعمال إدارية يوم')
     expect(sheetTitle).not.toContain('القاهرة')
   })
@@ -278,6 +277,65 @@ describe('hearing roll print', () => {
     )
     expect(html).toContain('تصوير أوراق شخصية')
     expect(html).toContain('مهمة عرضية')
+  })
+
+  it('prints nothing for an empty roll instead of a hollow table', () => {
+    expect(hearingRollTableHtml([], t, 'ar').html).toBe('')
+    expect(adminTasksRollTableHtml([], t, 'ar').html).toBe('')
+    expect(executionTasksRollTableHtml([], t, 'ar').html).toBe('')
+  })
+
+  it('prints case court and circuit under the code on admin and execution rows, not the task venue', () => {
+    const admin = adminTasksRollTableHtml(
+      [
+        {
+          due_date: '2026-10-01',
+          venue: 'الهرم',
+          court: 'محكمة جنوب القاهرة',
+          circuit: 'دائرة 7',
+          description: 'إيداع'
+        }
+      ],
+      t,
+      'ar'
+    ).html
+    expect(admin).toContain('جنوب القاهرة')
+    expect(admin).toContain('دائرة 7')
+    expect(admin.indexOf('جنوب القاهرة')).toBeLessThan(admin.indexOf('الاجراء المطلوب') === -1 ? admin.length : admin.indexOf('إيداع'))
+    expect(admin).not.toContain('>الهرم<')
+
+    const exec = executionTasksRollTableHtml(
+      [
+        {
+          due_date: '2026-10-05',
+          venue: 'الهرم',
+          court: 'محكمة جنوب الجيزة',
+          circuit: 'أولى',
+          description: 'ضبط واحضار',
+          opponent_address: 'شارع 1'
+        }
+      ],
+      t,
+      'ar'
+    ).html
+    expect(exec).toContain('جنوب الجيزة')
+    expect(exec).toContain('أولى')
+  })
+
+  it('prints the case statement on the same line as the subject', () => {
+    const { html } = hearingRollTableHtml(
+      [
+        {
+          hearing_date: '2026-10-05',
+          court: 'الهرم',
+          case_title: 'دعوى حبس متجمد نفقة',
+          case_description: 'عن شقة رقم 5'
+        }
+      ],
+      t,
+      'ar'
+    )
+    expect(html).toContain('دعوى حبس متجمد نفقة — عن شقة رقم 5')
   })
 
   it('uses generic admin ledger title across multiple due dates', () => {

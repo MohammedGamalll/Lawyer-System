@@ -742,7 +742,12 @@ export function CaseProfilePage() {
         <div className={`mb-3 text-center text-4xl font-black ${isManualProgramCode(form) ? 'text-red-600' : 'text-navy-900 dark:text-white'}`}>{formatProgramCode(form)}</div>
         <CaseFormExtras
           form={form}
-          setField={(n, v) => setForm((prev) => ({ ...prev, [n]: v }))}
+          setField={(n, v) =>
+            setForm((prev) => ({
+              ...prev,
+              [n]: typeof v === 'function' ? (v as (p: unknown) => unknown)(prev[n]) : v
+            }))
+          }
         />
         <FormFields
           fields={caseFormFields(t)}

@@ -128,6 +128,16 @@ export function daysInMonth(y: number, m: number) {
   return new Date(y, m, 0).getDate()
 }
 
+export function shiftCalendarMonth(y: number, m: number, delta: number) {
+  const d = new Date(y, m - 1 + delta, 1)
+  return { y: d.getFullYear(), m: d.getMonth() + 1 }
+}
+
+export function shiftCalendarYear(y: number, m: number, delta: number) {
+  const next = Math.min(DATE_PICKER_MAX_YEAR, Math.max(DATE_PICKER_MIN_YEAR, y + delta))
+  return { y: next, m }
+}
+
 export function formatDate(value?: string | null, lang: string = 'ar'): string {
   const p = parseDateParts(value)
   if (!p) return value ? String(value) : '—'

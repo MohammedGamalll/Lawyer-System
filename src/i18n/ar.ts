@@ -108,7 +108,8 @@ const ar = {
     experts: 'جلسات الخبراء',
     admin: 'الأعمال الإدارية',
     execution: 'الأعمال التنفيذية',
-    addVenue: 'إضافة جهة أخرى'
+    addVenue: 'إضافة جهة أخرى',
+    includeCompleted: 'تم الإنجاز'
   },
   printSheetPrefs: {
     title: 'ورق الشغل وتقارير الجلسات',
@@ -195,6 +196,7 @@ const ar = {
     hint: 'اختر القسم للدخول إليه'
   },
   caseForm: {
+    caseSummary: 'بيانات القضية',
     newClientInline: 'إنشاء موكل سريع',
     newOpponentInline: 'إنشاء خصم سريع',
     createClient: 'إنشاء وربطه',
@@ -727,6 +729,9 @@ const ar = {
     next_hearing_date: 'الجلسة القادمة',
     what_happened: 'ما حدث',
     required_documents: 'مستندات مطلوبة',
+    same_session_action: 'الإجراء المطلوب في ذات الجلسة',
+    subject_detail: 'البيان',
+    subject_detailHint: 'تفاصيل مكملة لموضوع الدعوى',
     next_actions: 'إجراءات قادمة',
     assignee_id: 'المسؤول',
     start_date: 'البداية',

@@ -1,5 +1,34 @@
 import type { FieldDef } from '../components/CrudPage'
 
+export type ExtraClientRow = {
+  client_id: string
+  capacity_first: string
+  capacity_appeal: string
+  capacity_cassation: string
+}
+
+export type QuickClientSlot = 'primary' | number
+
+const emptyExtraClient = (): ExtraClientRow => ({
+  client_id: '',
+  capacity_first: '',
+  capacity_appeal: '',
+  capacity_cassation: ''
+})
+
+export function applyCreatedClient(
+  form: Record<string, unknown>,
+  slot: QuickClientSlot,
+  clientId: string
+): Record<string, unknown> {
+  if (slot === 'primary') return { ...form, client_id: clientId }
+  const extras = [...(((form.extra_clients as ExtraClientRow[]) || []) as ExtraClientRow[])]
+  const index = Number(slot)
+  while (extras.length <= index) extras.push(emptyExtraClient())
+  extras[index] = { ...(extras[index] || emptyExtraClient()), client_id: clientId }
+  return { ...form, extra_clients: extras }
+}
+
 export function caseFormFields(t: (k: string) => string): FieldDef[] {
   const f = (name: string, extra: Partial<FieldDef> = {}): FieldDef => ({
     name,
@@ -8,7 +37,7 @@ export function caseFormFields(t: (k: string) => string): FieldDef[] {
   })
   return [
     f('case_type_id', { lookup: 'caseTypes', label: t('settings.caseTypes') }),
-    f('title', { required: true, type: 'combo', comboKind: 'case_subject', label: t('settings.caseSubjects') }),
+    f('title', { required: true, type: 'combo', comboKind: 'case_subject', label: t('settings.caseSubjects'), hidden: true }),
     f('court', { type: 'combo', comboKind: 'court' }),
     f('circuit', { size: 'sm' }),
     f('police_station', { type: 'combo', comboKind: 'police_station' }),

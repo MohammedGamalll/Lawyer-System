@@ -4,6 +4,7 @@ export function casePrintSelectSql(cs = 'cs'): string {
   return `
               ${cs}.case_number, ${cs}.office_case_number, ${cs}.case_year, ${cs}.internal_file_number,
               ${cs}.title as case_title,
+              ${cs}.description as case_description,
               ${cs}.court as court, ${cs}.court as court_name,
               ${cs}.circuit, ${cs}.circuit_number, ${cs}.session_place,
               ${cs}.litigation_degree,
@@ -79,6 +80,7 @@ export function caseScreenSelectSql(cs = 'cs'): string {
   return `
               ${cs}.case_number, ${cs}.office_case_number, ${cs}.case_year, ${cs}.internal_file_number,
               ${cs}.title as case_title,
+              ${cs}.description as case_description,
               ${cs}.court as court, ${cs}.court as court_name,
               ${cs}.circuit, ${cs}.circuit_number, ${cs}.session_place,
               ${cs}.litigation_degree,
@@ -139,6 +141,7 @@ export function enrichPrintRow(row: Record<string, unknown>): Record<string, unk
     court_name: nz(row.court_name) || nz(row.court),
     case_type: nz(row.case_type) || nz(row.case_type_name) || nz(row.category),
     case_subject: nz(row.case_title) || nz(row.case_subject) || nz(row.task_subject),
+    case_description: nz(row.case_description),
     required_action: nz(row.required_action) || nz(row.description) || nz(row.title),
     client_capacity,
     opponent_capacity,

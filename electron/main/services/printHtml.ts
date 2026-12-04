@@ -39,14 +39,16 @@ export function buildPrintHtml(opts: {
   const bodyPad = isTicket ? '6mm 7mm' : isA4 ? '12px 10px' : hearingsRoll ? '6px 4px' : '8px 8px'
   const phones = escapeHtml(opts.phone || '')
   const address = escapeHtml(opts.address || '')
-  const leftBox = `<div class="print-date">${
-    isReport && !hearingsRoll && opts.recipientLine
-      ? `<div class="recipient">${escapeHtml(opts.recipientLine)}</div>`
-      : ''
-  }<div>${escapeHtml(opts.printedAt || '')}</div></div>`
+  const recipient = isReport && !hearingsRoll && opts.recipientLine
+    ? `<div class="recipient">${escapeHtml(opts.recipientLine)}</div>`
+    : ''
+  const leftDate = !hearingsRoll && opts.printedAt ? `<div>${escapeHtml(opts.printedAt)}</div>` : ''
+  const leftBox = recipient || leftDate ? `<div class="print-date">${recipient}${leftDate}</div>` : ''
+  const officeDate =
+    hearingsRoll && opts.printedAt ? `<div class="print-sheet-date">${escapeHtml(opts.printedAt)}</div>` : ''
   const officeMeta = `<div class="muted">${phones}</div>${
     address ? `<div class="muted">${address}</div>` : ''
-  }<div class="gold">${escapeHtml(opts.title)}</div>`
+  }<div class="gold">${escapeHtml(opts.title)}</div>${officeDate}`
   return stripPrintCodes(`<!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
@@ -71,11 +73,12 @@ export function buildPrintHtml(opts: {
   th { background: #122f4d; color: #fff; font-weight: 800; font-size: ${thFont}; }
   thead th { font-weight: 800; }
   .head { position: relative; display: flex; flex-direction: row; justify-content: space-between; align-items: flex-start; gap: 12px; min-height: ${isA4 ? '128px' : '88px'}; border-bottom: 3px solid #c9a227; padding: 2px 0 8px; margin-bottom: 8px; }
-  .print-date { color: #5b6b7c; font-size: 10px; text-align: left; line-height: 1.35; flex: 1 1 0; min-width: 0; padding-inline-end: ${isA4 ? '120px' : '88px'}; }
+  .print-date { color: #5b6b7c; font-size: 10px; text-align: left; line-height: 1.35; flex: 0 0 auto; min-width: 0; }
   .print-date .recipient { color: #122f4d; font-weight: 800; font-size: 11px; }
-  .head-logo { position: absolute; left: 50%; top: 2px; transform: translateX(-50%); z-index: 2; }
+  .print-sheet-date { color: #5b6b7c; font-size: 10px; font-weight: 400; text-align: right; margin-top: 4px; line-height: 1.35; }
+  .head-logo { position: absolute; left: 0; top: 2px; z-index: 2; }
   .head img.logo, .logo { height: ${isA4 ? '110px' : '80px'}; width: auto; max-width: ${isA4 ? '110px' : '80px'}; object-fit: contain; display: block; margin: 0; border-radius: 50%; }
-  .head-office { text-align: right; padding-inline-end: ${isA4 ? '120px' : '88px'}; flex: 1 1 0; min-width: 0; }
+  .head-office { text-align: right; padding-inline-end: 8px; flex: 1 1 0; min-width: 0; }
   .gold { color: #c9a227; font-weight: 800; margin-top: 2px; }
   .court-number { unicode-bidi: isolate; }
   .total { font-weight: 800; font-size: 16px; margin-top: 12px; }
@@ -124,16 +127,16 @@ export function buildPrintHtml(opts: {
     padding-bottom: 6px;
   }
   body.hearings-roll-page .head.hr-head .head-office {
-    padding-inline-end: 120px;
+    padding-inline-end: 8px;
     flex: 1 1 0;
     min-width: 0;
     text-align: right;
   }
   body.hearings-roll-page .head.hr-head .head-logo {
     position: absolute;
-    left: 50%;
+    left: 0;
     top: 0;
-    transform: translateX(-50%);
+    transform: none;
   }
   body.hearings-roll-page .head.hr-head img.logo {
     height: 64px;
@@ -144,14 +147,9 @@ export function buildPrintHtml(opts: {
     font-size: 18pt;
     font-weight: 800;
   }
-  body.hearings-roll-page .head.hr-head .print-date {
-    position: static;
-    flex: 0 0 auto;
-    min-width: 0;
-    color: #5b6b7c;
-    font-size: 10px;
-    font-weight: 400;
-    text-align: left;
+  body.hearings-roll-page .head.hr-head .print-sheet-date {
+    text-align: right;
+    margin-top: 4px;
   }
   .hr-lawyer { font-weight: 700; margin-bottom: 10px; }
   table.hearings-roll {

@@ -189,7 +189,7 @@ function caseHeaderRows(r: Record<string, unknown>, t: (k: string) => string) {
     caseNumbersRow(r, t),
     pcRow([
       pcPair(t('fields.case_type_id'), r.case_type || r.case_type_name || r.category),
-      pcPair(t('fields.case_subject'), r.case_subject || r.case_title)
+      pcPair(t('fields.case_subject'), subjectWithDetail(r))
     ]),
     pcRow(
       [
@@ -409,6 +409,13 @@ function rollCourtCell(r: Record<string, unknown>, preferVenue = false): string 
   )
 }
 
+export function subjectWithDetail(r: Record<string, unknown>): string {
+  const title = nz(r.case_subject || r.case_title)
+  const detail = nz(r.case_description || r.subject_detail)
+  if (title && detail) return `${title} — ${detail}`
+  return title || detail
+}
+
 function rollTypeCell(r: Record<string, unknown>, extraDates: unknown[] = []): string {
   const dateLines = extraDates.length
     ? extraDates.map((d) => hrLine(slashDate(d), true))
@@ -417,7 +424,7 @@ function rollTypeCell(r: Record<string, unknown>, extraDates: unknown[] = []): s
     [
       hrLine(isExpertHearing(r) ? expertTypeLabel(r) : r.hearing_type),
       hrLine(r.case_type || r.case_type_name || r.category),
-      hrLine(r.case_subject || r.case_title),
+      hrLine(subjectWithDetail(r)),
       ...dateLines
     ],
     2
@@ -478,7 +485,7 @@ function adminDayTitle(r: Record<string, unknown>, lang: string, t: (k: string, 
   }).replace(/\s+/g, ' ').trim()
 }
 
-const BLANK_LAWYER_LINE =
+export const SHEET_LAWYER_LINE =
   '<div class="hr-lawyer" style="font-weight: bold; margin-bottom: 10px;">الأستاذ / ........................................................................</div>'
 
 const ROLL_COLGROUP = `<colgroup>
@@ -566,20 +573,9 @@ export function hearingRollTableHtml(
   opts?: { emptyLabel?: string; hideCols?: Iterable<string> }
 ): { html: string; sheetTitle: string } {
   const hide = opts?.hideCols
-  const lawyerLine = BLANK_LAWYER_LINE
   const emptyTitle = t('nav.hearings')
   if (!hearings.length) {
-    return {
-      sheetTitle: emptyTitle,
-      html: wrapRollTable(
-        lawyerLine,
-        `<tr><td colspan="${rollColCount(hide)}">${escPrint(opts?.emptyLabel || t('noData'))}</td></tr>`,
-        t,
-        'printKit.decision',
-        ROLL_COLGROUP,
-        hide
-      )
-    }
+    return { sheetTitle: emptyTitle, html: '' }
   }
   const hearingsAsc = sortRowsByDateAsc(hearings, 'hearing_date')
   const groups = new Map<string, Record<string, unknown>[]>()
@@ -615,7 +611,7 @@ export function hearingRollTableHtml(
       distinctDates(hearings, 'hearing_date') > 1
         ? t('printKit.hearingsLedger')
         : hearingsSheetTitle(hearings[0], lang, t) || emptyTitle,
-    html: wrapRollTable(lawyerLine, tbody, t, 'printKit.decision', ROLL_COLGROUP, hide)
+    html: wrapRollTable('', tbody, t, 'printKit.decision', ROLL_COLGROUP, hide)
   }
 }
 
@@ -627,20 +623,9 @@ export function expertRollTableHtml(
 ): { html: string; sheetTitle: string } {
   const hide = opts?.hideCols
   const h = hideSet(hide)
-  const lawyerLine = BLANK_LAWYER_LINE
   const emptyTitle = t('nav.experts')
   if (!rows.length) {
-    return {
-      sheetTitle: emptyTitle,
-      html: wrapRollTable(
-        lawyerLine,
-        `<tr><td colspan="${rollColCount(hide)}">${escPrint(opts?.emptyLabel || t('noData'))}</td></tr>`,
-        t,
-        'fields.current_action',
-        ROLL_COLGROUP,
-        hide
-      )
-    }
+    return { sheetTitle: emptyTitle, html: '' }
   }
   const rowsAsc = sortRowsByDateAsc(rows, 'hearing_date')
   const groups = new Map<string, Record<string, unknown>[]>()
@@ -681,7 +666,7 @@ export function expertRollTableHtml(
           return `<tr>
           ${court}
           <td>${rollCaseNumberLines(r, t, !colOn(h, 'court'))}</td>
-          ${colOn(h, 'type') ? `<td>${hrStack([typeLine, hrLine(r.case_type || r.case_type_name), hrLine(r.case_subject || r.case_title), hrLine(r.hearing_time)], 2)}</td>` : ''}
+          ${colOn(h, 'type') ? `<td>${hrStack([typeLine, hrLine(r.case_type || r.case_type_name), hrLine(subjectWithDetail(r)), hrLine(r.hearing_time)], 2)}</td>` : ''}
           ${colOn(h, 'client') ? `<td>${rollClientCell(r, h.has('previous'))}</td>` : ''}
           ${colOn(h, 'opponent') ? `<td>${rollOpponentCell(r, t)}</td>` : ''}
           <td>${decision}</td>
@@ -694,7 +679,7 @@ export function expertRollTableHtml(
   return {
     sheetTitle:
       distinctDates(rows, 'hearing_date') > 1 ? t('nav.experts') : hearingsSheetTitle(rows[0], lang, t) || emptyTitle,
-    html: wrapRollTable(lawyerLine, tbody, t, 'fields.current_action', ROLL_COLGROUP, hide)
+    html: wrapRollTable('', tbody, t, 'fields.current_action', ROLL_COLGROUP, hide)
   }
 }
 
@@ -705,20 +690,9 @@ export function taskRollTableHtml(
   opts?: { emptyLabel?: string; hideCols?: Iterable<string> }
 ): { html: string; sheetTitle: string } {
   const hide = opts?.hideCols
-  const lawyerLine = BLANK_LAWYER_LINE
   const emptyTitle = t('nav.tasks')
   if (!tasks.length) {
-    return {
-      sheetTitle: emptyTitle,
-      html: wrapRollTable(
-        lawyerLine,
-        `<tr><td colspan="${rollColCount(hide)}">${escPrint(opts?.emptyLabel || t('noData'))}</td></tr>`,
-        t,
-        'printKit.requiredAction',
-        ROLL_COLGROUP,
-        hide
-      )
-    }
+    return { sheetTitle: emptyTitle, html: '' }
   }
   const tasksAsc = sortRowsByDateAsc(tasks, 'due_date')
   const groups = new Map<string, Record<string, unknown>[]>()
@@ -739,7 +713,7 @@ export function taskRollTableHtml(
         .map((r) => {
           const action = nz(r.required_action) || nz(r.description) || nz(r.title)
           return rollDataRow(r, t, hrLine(action, true), {
-            preferVenue: true,
+            preferVenue: false,
             extraDates: [r.start_date, r.due_date],
             hideCols: hide
           })
@@ -751,7 +725,7 @@ export function taskRollTableHtml(
   return {
     sheetTitle:
       distinctDates(tasks, 'due_date') > 1 ? t('printKit.adminLedger') : adminDayTitle(tasks[0], lang, t) || emptyTitle,
-    html: wrapRollTable(lawyerLine, tbody, t, 'printKit.requiredAction', ROLL_COLGROUP, hide)
+    html: wrapRollTable('', tbody, t, 'printKit.requiredAction', ROLL_COLGROUP, hide)
   }
 }
 
@@ -768,10 +742,6 @@ const EXEC_COLGROUP = `<colgroup>
       <col style="width:12%" /><col style="width:15%" /><col style="width:12%" />
       <col style="width:20%" /><col style="width:16%" /><col style="width:25%" />
     </colgroup>`
-
-function executionPlace(r: Record<string, unknown>): string {
-  return stripPlacePrefix(r.venue) || hearingPlace(r)
-}
 
 function executionDayTitle(r: Record<string, unknown>, lang: string, t: (k: string, opts?: Record<string, string>) => string) {
   const date = nz(r.due_date)
@@ -795,10 +765,12 @@ function executionNumberOf(r: Record<string, unknown>) {
 }
 
 function execCourtCell(r: Record<string, unknown>, t: (k: string) => string): string {
+  const circuit = [nz(r.circuit), nz(r.circuit_number)].filter(Boolean).join(' ')
   return hrStack(
     [
       hrProgramCodeLine(r),
-      hrLine(executionPlace(r)),
+      hrLine(hearingPlace(r)),
+      hrLine(circuit),
       hrLine(stripPlacePrefix(r.police_station)),
       hrLabeled(t('printKit.hasrType'), r.police_report_kind),
       hrLabeled(t('printKit.hasrNumber'), r.police_report_no)
@@ -849,20 +821,9 @@ export function executionTasksRollTableHtml(
 ): { html: string; sheetTitle: string } {
   const hide = opts?.hideCols
   const h = hideSet(hide)
-  const lawyerLine = BLANK_LAWYER_LINE
   const emptyTitle = t('printKit.executionLedger')
   if (!tasks.length) {
-    return {
-      sheetTitle: emptyTitle,
-      html: wrapRollTable(
-        lawyerLine,
-        `<tr><td colspan="${rollColCount(hide)}">${escPrint(opts?.emptyLabel || t('noData'))}</td></tr>`,
-        t,
-        'printKit.addressCol',
-        EXEC_COLGROUP,
-        hide
-      )
-    }
+    return { sheetTitle: emptyTitle, html: '' }
   }
   const tasksAsc = sortRowsByDateAsc(tasks, 'due_date')
   const groups = new Map<string, Record<string, unknown>[]>()
@@ -899,7 +860,7 @@ export function executionTasksRollTableHtml(
       distinctDates(tasks, 'due_date') > 1
         ? t('printKit.executionLedger')
         : executionDayTitle(tasks[0], lang, t) || emptyTitle,
-    html: wrapRollTable(lawyerLine, tbody, t, 'printKit.addressCol', EXEC_COLGROUP, hide)
+    html: wrapRollTable('', tbody, t, 'printKit.addressCol', EXEC_COLGROUP, hide)
   }
 }
 

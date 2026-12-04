@@ -54,7 +54,16 @@ export const HEARING_STATUSES = [
   'lawyer_absent'
 ] as const
 
-export const TASK_STATUSES = ['not_done', 'upcoming', 'new', 'in_progress', 'completed', 'overdue', 'cancelled'] as const
+export const TASK_STATUSES = [
+  'not_done',
+  'upcoming',
+  'new',
+  'in_progress',
+  'completed',
+  'overdue',
+  'cancelled',
+  'postponed'
+] as const
 
 export const CLIENT_TYPES = ['individual', 'company', 'institution', 'government', 'other'] as const
 

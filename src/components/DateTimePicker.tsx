@@ -11,6 +11,8 @@ import {
   parseDateParts,
   parseTimeParts,
   parseTypedDate,
+  shiftCalendarMonth,
+  shiftCalendarYear,
   toIsoDate,
   toIsoTime,
   weekdayName
@@ -53,10 +55,6 @@ function OpenOnLabel({ children, onOpen }: { children: ReactNode; onOpen?: () =>
   )
 }
 
-function shiftMonth(y: number, m: number, delta: number) {
-  const d = new Date(y, m - 1 + delta, 1)
-  return { y: d.getFullYear(), m: d.getMonth() + 1 }
-}
 
 export function DatePicker({
   value,
@@ -173,50 +171,80 @@ export function DatePicker({
                 data-floating-menu
                 className="pointer-events-auto fixed z-[80] w-[280px] rounded-md border border-navy-200 bg-white p-2 shadow-lg dark:border-navy-700 dark:bg-navy-900"
                 style={{ top: pos.top, left: pos.left }}
-                onMouseDown={(e) => e.preventDefault()}
-                onPointerDown={(e) => e.stopPropagation()}
+                onMouseDown={(e) => {
+                  const el = e.target as HTMLElement | null
+                  if (el?.closest?.('select, option')) return
+                  e.preventDefault()
+                }}
+                onPointerDown={(e) => {
+                  const el = e.target as HTMLElement | null
+                  if (el?.closest?.('select, option')) return
+                  e.stopPropagation()
+                }}
               >
-                <div className="mb-2 flex items-center gap-1">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="px-2"
-                    onClick={() => setView((v) => shiftMonth(v.y, v.m, -1))}
-                  >
-                    ‹
-                  </Button>
-                  <Select
-                    className="min-w-0 flex-1"
-                    value={String(view.m)}
-                    onChange={(e) => setView((v) => ({ ...v, m: Number(e.target.value) }))}
-                  >
-                    {months.map((name, i) => (
-                      <option key={name} value={i + 1}>
-                        {name}
-                      </option>
-                    ))}
-                  </Select>
-                  <Select
-                    className="w-[5.75rem] shrink-0"
-                    value={String(view.y)}
-                    onChange={(e) => setView((v) => ({ ...v, y: Number(e.target.value) }))}
-                  >
-                    {years.map((n) => (
-                      <option key={n} value={n}>
-                        {n}
-                      </option>
-                    ))}
-                  </Select>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="px-2"
-                    onClick={() => setView((v) => shiftMonth(v.y, v.m, 1))}
-                  >
-                    ›
-                  </Button>
+                <div className="mb-2 space-y-1">
+                  <div className="flex items-center gap-1">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="shrink-0 px-2"
+                      onClick={() => setView((v) => shiftCalendarMonth(v.y, v.m, -1))}
+                    >
+                      ‹
+                    </Button>
+                    <Select
+                      className="min-w-0 flex-1 px-2"
+                      value={String(view.m)}
+                      onChange={(e) => setView((v) => ({ ...v, m: Number(e.target.value) }))}
+                    >
+                      {months.map((name, i) => (
+                        <option key={name} value={i + 1}>
+                          {name}
+                        </option>
+                      ))}
+                    </Select>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="shrink-0 px-2"
+                      onClick={() => setView((v) => shiftCalendarMonth(v.y, v.m, 1))}
+                    >
+                      ›
+                    </Button>
+                  </div>
+                  <div className="flex items-center gap-1">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="shrink-0 px-2"
+                      onClick={() => setView((v) => shiftCalendarYear(v.y, v.m, -1))}
+                    >
+                      ‹‹
+                    </Button>
+                    <Select
+                      className="min-w-0 flex-1 px-2"
+                      value={String(view.y)}
+                      onChange={(e) => setView((v) => ({ ...v, y: Number(e.target.value) }))}
+                    >
+                      {years.map((n) => (
+                        <option key={n} value={n}>
+                          {n}
+                        </option>
+                      ))}
+                    </Select>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="shrink-0 px-2"
+                      onClick={() => setView((v) => shiftCalendarYear(v.y, v.m, 1))}
+                    >
+                      ››
+                    </Button>
+                  </div>
                 </div>
                 <div className="grid grid-cols-7 gap-0.5 text-center text-[11px] font-semibold text-navy-600">
                   {weekShort.map((d) => (

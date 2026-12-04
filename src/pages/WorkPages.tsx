@@ -210,8 +210,8 @@ export function HearingsPage({ embeddedCaseId }: { embeddedCaseId?: string } = {
         f(t, 'court_decision', { type: 'textarea', comboKind: 'hearing_decision' }),
         f(t, 'postponement_reason'),
         f(t, 'what_happened', { type: 'textarea' }),
-        f(t, 'required_documents', { type: 'textarea' }),
-        f(t, 'next_actions', { type: 'textarea' }),
+        f(t, 'required_documents', { type: 'textarea', label: t('fields.same_session_action') }),
+        f(t, 'next_actions', { hidden: true }),
         f(t, 'notes', { type: 'textarea' })
       ]}
       listFilters={Object.keys(listFilters).length ? listFilters : undefined}
@@ -392,7 +392,7 @@ export function TasksPage({
             allowAdHoc={!fromCase && workKind !== 'execution'}
           />
         )}
-        formExtraAfter="status"
+        formExtraAfter={workKind === 'execution' ? 'case_id' : 'status'}
         extraActions={
           <>
             {fromCase && !embeddedCaseId ? (
@@ -501,22 +501,28 @@ export function TasksPage({
           f(t, 'status', { type: 'combo', comboKind: 'task_status' }),
           f(t, 'title', { hidden: true }),
           f(t, 'description', {
-            type: 'combo',
+            type: 'textarea',
             comboKind,
             required: workKind !== 'execution',
             hidden: workKind === 'execution',
             label: t('printKit.requiredAction')
           }),
-          f(t, 'due_date', { type: 'date', required: true }),
+          f(t, 'due_date', { type: 'date', required: true, hidden: workKind === 'execution' }),
           f(t, 'venue', {
             type: 'combo',
             comboKind: 'venue',
-            required: true
+            required: true,
+            hidden: workKind === 'execution'
           }),
           f(t, 'assignee_id', { lookup: 'users', label: t('fields.lawyer_id') }),
-          f(t, 'client_id', { lookup: 'clients', hideWhen: (v) => Boolean(v.ad_hoc) }),
+          f(t, 'client_id', { lookup: 'clients', hideWhen: (v) => Boolean(v.ad_hoc) || workKind === 'execution' }),
           f(t, 'priority', { type: 'select', options: st(t, ['low', 'medium', 'high']) }),
-          f(t, 'notes', { type: 'textarea', label: t('printKit.whatWasDone') })
+          f(t, 'notes', {
+            type: 'textarea',
+            comboKind: 'task_outcome',
+            label: t('printKit.whatWasDone'),
+            hidden: workKind === 'execution'
+          })
         ]}
         onRowOpen={details.open}
         onPrint={async (ctx) => {

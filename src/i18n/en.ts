@@ -108,7 +108,8 @@ const en = {
     experts: 'Expert sessions',
     admin: 'Administrative work',
     execution: 'Execution work',
-    addVenue: 'Add another venue'
+    addVenue: 'Add another venue',
+    includeCompleted: 'Completed'
   },
   printSheetPrefs: {
     title: 'Work sheets and hearing reports',
@@ -195,6 +196,7 @@ const en = {
     hint: 'Choose a section to open it'
   },
   caseForm: {
+    caseSummary: 'Case details',
     newClientInline: 'Quick client',
     newOpponentInline: 'Quick opponent',
     createClient: 'Create and link',
@@ -727,6 +729,9 @@ const en = {
     next_hearing_date: 'Next hearing',
     what_happened: 'What happened',
     required_documents: 'Required documents',
+    same_session_action: 'Action required at this hearing',
+    subject_detail: 'Statement',
+    subject_detailHint: 'Extra detail next to the case subject',
     next_actions: 'Next actions',
     assignee_id: 'Assignee',
     start_date: 'Start',

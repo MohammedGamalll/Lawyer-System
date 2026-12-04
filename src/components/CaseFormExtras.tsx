@@ -10,13 +10,10 @@ import { LookupCombo } from './LookupCombo'
 import { SimilarClientModal } from './SimilarClientModal'
 import type { LookupOption } from '../lib/lookups'
 import { displayClientCode } from '../lib/courtNumber'
+import { applyCreatedClient, type ExtraClientRow, type QuickClientSlot } from '../lib/caseForm'
+import type { SetField } from './CrudPage'
 
-type ExtraClient = {
-  client_id: string
-  capacity_first: string
-  capacity_appeal: string
-  capacity_cassation: string
-}
+type ExtraClient = ExtraClientRow
 type ExtraOpp = {
   opponent_id: string
   full_name: string
@@ -153,11 +150,12 @@ export function CaseFormExtras({
   setField
 }: {
   form: Record<string, unknown>
-  setField: (name: string, value: unknown) => void
+  setField: SetField
 }) {
   const { t } = useTranslation()
   const { toast, can } = useApp()
   const [feesOpen, setFeesOpen] = useState(false)
+  const [quickSlot, setQuickSlot] = useState<QuickClientSlot | null>(null)
   const [quick, setQuick] = useState({ full_name: '', national_id: '', client_type: 'individual' })
   const [quickOpp, setQuickOpp] = useState({ full_name: '', national_id: '' })
   const [similar, setSimilar] = useState<{ id: string; client_number: string; full_name: string } | null>(null)
@@ -195,6 +193,15 @@ export function CaseFormExtras({
   const addClient = () => setField('extra_clients', [...extras, emptyClient()])
   const addOpp = () => setField('extra_opponents', [...extraOpps, emptyOpp()])
 
+  const linkClient = (clientId: string) => {
+    const slot = quickSlot ?? 'primary'
+    if (slot === 'primary') {
+      setField('client_id', clientId)
+      return
+    }
+    setField('extra_clients', (prev) => applyCreatedClient({ extra_clients: prev }, slot, clientId).extra_clients)
+  }
+
   const createInline = async (force = false) => {
     if (!quick.full_name.trim()) return
     try {
@@ -206,8 +213,8 @@ export function CaseFormExtras({
       })
       const label = `${displayClientCode(created.client_number)} — ${quick.full_name}`.replace(/^ — /, '')
       setPinnedClients((prev) => [{ value: created.id, label }, ...prev.filter((x) => x.value !== created.id)])
-      setField('client_id', created.id)
-      setField('__quick_client', false)
+      linkClient(created.id)
+      setQuickSlot(null)
       setQuick({ full_name: '', national_id: '', client_type: 'individual' })
       setSimilar(null)
     } catch (e) {
@@ -303,41 +310,58 @@ export function CaseFormExtras({
         )}
       </div>
 
+      <div className="flex flex-wrap items-end gap-2">
+        <div className="min-w-[16rem] flex-1">
+          <Field label={t('settings.caseSubjects')} required>
+            <LookupCombo kind="case_subject" value={String(form.title || '')} onChange={(v) => setField('title', v)} />
+          </Field>
+        </div>
+        <div className="min-w-[14rem] flex-1">
+          <Field label={t('fields.subject_detail')}>
+            <Input
+              value={String(form.description || '')}
+              onChange={(e) => setField('description', e.target.value)}
+              placeholder={t('fields.subject_detailHint')}
+            />
+          </Field>
+        </div>
+      </div>
+
       <div className="space-y-2 rounded-lg border border-navy-100 p-2 dark:border-navy-700">
         <div className="text-sm font-bold">{t('nav.clients')}</div>
-        {form.__quick_client ? (
-          <div className="flex flex-wrap items-end gap-2">
-            <div className="max-w-full" style={{ width: '22ch' }}>
-            <Input
-              placeholder={t('fields.full_name')}
-              value={quick.full_name}
-              onChange={(e) => setQuick({ ...quick, full_name: e.target.value })}
-            />
-            </div>
-            <div className="max-w-full" style={{ width: '16ch' }}>
-            <Input
-              placeholder={t('fields.national_id')}
-              value={quick.national_id}
-              onChange={(e) => setQuick({ ...quick, national_id: e.target.value })}
-            />
-            </div>
-            <div className="max-w-full" style={{ width: '16ch' }}>
-            <select
-              className="h-9 w-full rounded border px-2 py-1 dark:bg-navy-800"
-              value={quick.client_type}
-              onChange={(e) => setQuick({ ...quick, client_type: e.target.value })}
-            >
-              <option value="individual">{t('status.individual')}</option>
-              <option value="company">{t('status.company')}</option>
-              <option value="institution">{t('status.institution')}</option>
-            </select>
-            </div>
-            <Button type="button" variant="outline" onClick={() => createInline()}>
-              {t('caseForm.createClient')}
-            </Button>
-          </div>
-        ) : null}
         <div className="space-y-1.5">
+          {quickSlot === 'primary' ? (
+            <div className="flex flex-wrap items-end gap-2">
+              <div className="max-w-full" style={{ width: '22ch' }}>
+                <Input
+                  placeholder={t('fields.full_name')}
+                  value={quick.full_name}
+                  onChange={(e) => setQuick({ ...quick, full_name: e.target.value })}
+                />
+              </div>
+              <div className="max-w-full" style={{ width: '16ch' }}>
+                <Input
+                  placeholder={t('fields.national_id')}
+                  value={quick.national_id}
+                  onChange={(e) => setQuick({ ...quick, national_id: e.target.value })}
+                />
+              </div>
+              <div className="max-w-full" style={{ width: '16ch' }}>
+                <select
+                  className="h-9 w-full rounded border px-2 py-1 dark:bg-navy-800"
+                  value={quick.client_type}
+                  onChange={(e) => setQuick({ ...quick, client_type: e.target.value })}
+                >
+                  <option value="individual">{t('status.individual')}</option>
+                  <option value="company">{t('status.company')}</option>
+                  <option value="institution">{t('status.institution')}</option>
+                </select>
+              </div>
+              <Button type="button" variant="outline" onClick={() => createInline()}>
+                {t('caseForm.createClient')}
+              </Button>
+            </div>
+          ) : null}
           <div className="flex flex-wrap items-end gap-1.5">
             <div className="min-w-[12rem] flex-1">
               <Field label={t('fields.client_id')}>
@@ -358,7 +382,7 @@ export function CaseFormExtras({
                     type="button"
                     variant="ghost"
                     className="h-9 shrink-0 px-2 text-xs"
-                    onClick={() => setField('__quick_client', !form.__quick_client)}
+                    onClick={() => setQuickSlot(quickSlot === 'primary' ? null : 'primary')}
                   >
                     {t('caseForm.newClientInline')}
                   </Button>
@@ -379,6 +403,38 @@ export function CaseFormExtras({
         </div>
         {extras.map((row, i) => (
           <div key={i} className="space-y-1.5 rounded border border-dashed border-navy-200 p-2 dark:border-navy-700">
+            {quickSlot === i ? (
+              <div className="flex flex-wrap items-end gap-2">
+                <div className="max-w-full" style={{ width: '22ch' }}>
+                  <Input
+                    placeholder={t('fields.full_name')}
+                    value={quick.full_name}
+                    onChange={(e) => setQuick({ ...quick, full_name: e.target.value })}
+                  />
+                </div>
+                <div className="max-w-full" style={{ width: '16ch' }}>
+                  <Input
+                    placeholder={t('fields.national_id')}
+                    value={quick.national_id}
+                    onChange={(e) => setQuick({ ...quick, national_id: e.target.value })}
+                  />
+                </div>
+                <div className="max-w-full" style={{ width: '16ch' }}>
+                  <select
+                    className="h-9 w-full rounded border px-2 py-1 dark:bg-navy-800"
+                    value={quick.client_type}
+                    onChange={(e) => setQuick({ ...quick, client_type: e.target.value })}
+                  >
+                    <option value="individual">{t('status.individual')}</option>
+                    <option value="company">{t('status.company')}</option>
+                    <option value="institution">{t('status.institution')}</option>
+                  </select>
+                </div>
+                <Button type="button" variant="outline" onClick={() => createInline()}>
+                  {t('caseForm.createClient')}
+                </Button>
+              </div>
+            ) : null}
             <div className="flex flex-wrap items-end gap-1.5">
               <div className="min-w-[12rem] flex-1">
                 <div className="flex items-center gap-1">
@@ -397,6 +453,14 @@ export function CaseFormExtras({
                       }}
                     />
                   </div>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    className="h-9 shrink-0 px-2 text-xs"
+                    onClick={() => setQuickSlot(quickSlot === i ? null : i)}
+                  >
+                    {t('caseForm.newClientInline')}
+                  </Button>
                   <Button
                     type="button"
                     variant="ghost"
@@ -646,8 +710,8 @@ export function CaseFormExtras({
         saving={savingSimilar}
         onClose={() => setSimilar(null)}
         onOpenExisting={() => {
-          if (similar) setField('client_id', similar.id)
-          setField('__quick_client', false)
+          if (similar) linkClient(similar.id)
+          setQuickSlot(null)
           setSimilar(null)
         }}
         onAddAsNew={async () => {

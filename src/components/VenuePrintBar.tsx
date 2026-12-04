@@ -17,9 +17,18 @@ import {
   sendPrint,
   sheetRollOpts,
   taskBlocksHtml,
-  printVal
+  printVal,
+  SHEET_LAWYER_LINE,
+  subjectWithDetail
 } from '../lib/printKit'
-import { mergePrintRows, uniqueVenues, venueSheetLabel } from '../lib/venuePrint'
+import {
+  DEFAULT_PRINT_STATUS_FILTER,
+  mergePrintRows,
+  rowMatchesPrintStatus,
+  uniqueVenues,
+  venueSheetLabel,
+  type PrintStatusFilter
+} from '../lib/venuePrint'
 
 type PreviewRow = { id: string; kind: 'hearing' | 'expert' | 'admin' | 'exec'; label: string; row: Record<string, unknown> }
 
@@ -51,7 +60,9 @@ export function VenuePrintBar({ toast }: { toast: (msg: string, type?: 'ok' | 'e
   const [includeExperts, setIncludeExperts] = useState(true)
   const [includeAdmin, setIncludeAdmin] = useState(true)
   const [includeExec, setIncludeExec] = useState(true)
+  const [statusFilter, setStatusFilter] = useState<PrintStatusFilter>(DEFAULT_PRINT_STATUS_FILTER)
   const selectedVenues = uniqueVenues(venues)
+  const matchesStatus = (r: Record<string, unknown>) => rowMatchesPrintStatus(r, statusFilter)
 
   const loadForVenue = async (v: string) => {
     const filters: Record<string, string> = { venue: v }
@@ -112,9 +123,7 @@ export function VenuePrintBar({ toast }: { toast: (msg: string, type?: 'ok' | 'e
           })
         : Promise.resolve({ rows: [] as Record<string, unknown>[] })
     ])
-    const open = (r: Record<string, unknown>) =>
-      String(r.status) !== 'done' && String(r.status) !== 'cancelled' && String(r.status) !== 'completed'
-    const hRows = (hearings.rows || []).filter(open)
+    const hRows = (hearings.rows || []).filter(matchesStatus)
     const seen = new Set<string>()
     const venueNeedle = v.toLowerCase()
     const matchesVenue = (r: Record<string, unknown>) => {
@@ -126,16 +135,14 @@ export function VenuePrintBar({ toast }: { toast: (msg: string, type?: 'ok' | 'e
     }
     const expertRows = [...(experts.rows || []), ...(expertsOpen.rows || []).filter(matchesVenue), ...(expertHearings.rows || [])].filter(
       (r) => {
-        if (!open(r)) return false
+        if (!matchesStatus(r)) return false
         const id = String(r.id || '')
         if (id && seen.has(id)) return false
         if (id) seen.add(id)
         return true
       }
     )
-    const tRows = (tasks.rows || []).filter(
-      (r) => String(r.status) !== 'completed' && String(r.status) !== 'cancelled'
-    )
+    const tRows = (tasks.rows || []).filter(matchesStatus)
     const exec = includeExec ? tRows.filter((r) => String(r.work_kind || 'admin') === 'execution') : []
     const admin = includeAdmin ? tRows.filter((r) => String(r.work_kind || 'admin') !== 'execution') : []
     return { hRows, expertRows, admin, exec }
@@ -167,7 +174,7 @@ export function VenuePrintBar({ toast }: { toast: (msg: string, type?: 'ok' | 'e
   ) => {
     const subtitle = `${t('fields.venue')}: ${v}`
     const rollOpts = await sheetRollOpts({ emptyLabel: t('noData') })
-    const hearingRoll = includeHearings ? hearingRollTableHtml(hRows, t, i18n.language, rollOpts) : null
+    const hearingHtml = includeHearings ? hearingRollTableHtml(hRows, t, i18n.language, rollOpts).html : ''
     const fromTable = includeExperts
       ? expertRows.filter((r) => 'current_action' in r || 'previous_action' in r || r.expert_office != null)
       : []
@@ -178,16 +185,19 @@ export function VenuePrintBar({ toast }: { toast: (msg: string, type?: 'ok' | 'e
       ? [
           fromHearings.length ? hearingRollTableHtml(fromHearings, t, i18n.language, rollOpts).html : '',
           expertRollTableHtml(fromTable, t, i18n.language, rollOpts).html
-        ].join('')
+        ]
+          .filter(Boolean)
+          .join('')
       : ''
-    const adminRoll = includeAdmin ? taskRollTableHtml(admin, t, i18n.language, rollOpts) : null
-    const execRoll = includeExec ? executionTasksRollTableHtml(exec, t, i18n.language, rollOpts) : null
+    const adminHtml = includeAdmin ? taskRollTableHtml(admin, t, i18n.language, rollOpts).html : ''
+    const execHtml = includeExec ? executionTasksRollTableHtml(exec, t, i18n.language, rollOpts).html : ''
     const body = `
         <h3 class="print-sub">${escPrint(subtitle)}</h3>
-        ${hearingRoll ? `<h2>${escPrint(t('printVenue.hearings'))}</h2>${hearingRoll.html}` : ''}
-        ${includeExperts ? `<h2>${escPrint(t('printVenue.experts'))}</h2>${expertBits}` : ''}
-        ${adminRoll ? `<h2>${escPrint(t('printVenue.admin'))}</h2>${adminRoll.html}` : ''}
-        ${execRoll ? `<h2>${escPrint(t('printVenue.execution'))}</h2>${execRoll.html}` : ''}`
+        ${SHEET_LAWYER_LINE}
+        ${hearingHtml ? `<h2>${escPrint(t('printVenue.hearings'))}</h2>${hearingHtml}` : ''}
+        ${expertBits ? `<h2>${escPrint(t('printVenue.experts'))}</h2>${expertBits}` : ''}
+        ${adminHtml ? `<h2>${escPrint(t('printVenue.admin'))}</h2>${adminHtml}` : ''}
+        ${execHtml ? `<h2>${escPrint(t('printVenue.execution'))}</h2>${execHtml}` : ''}`
     await sendPrint('report', `${t('printVenueSheet')} ${v}`, body, 'hearingsRoll')
   }
 
@@ -307,6 +317,24 @@ export function VenuePrintBar({ toast }: { toast: (msg: string, type?: 'ok' | 'e
         <input type="checkbox" checked={includeExec} onChange={(e) => setIncludeExec(e.target.checked)} />
         {t('printVenue.execution')}
       </label>
+      {(
+        [
+          ['not_done', 'status.not_done'],
+          ['postponed', 'status.postponed'],
+          ['overdue', 'status.overdue'],
+          ['upcoming', 'status.upcoming'],
+          ['completed', 'printVenue.includeCompleted']
+        ] as const
+      ).map(([key, label]) => (
+        <label key={key} className="flex items-center gap-1 text-sm">
+          <input
+            type="checkbox"
+            checked={statusFilter[key]}
+            onChange={(e) => setStatusFilter((prev) => ({ ...prev, [key]: e.target.checked }))}
+          />
+          {t(label)}
+        </label>
+      ))}
       <Button type="button" variant="outline" disabled={busy || !selectedVenues.length} onClick={() => void openPreview()}>
         {t('printVenuePreview')}
       </Button>
@@ -425,7 +453,7 @@ export function caseInteriorHtml(
     <div class="block-title">${escPrint(t('printKit.caseInterior'))}</div>
     <div class="kv">${parties}</div>
     <div class="kv"><b>${escPrint(t('fields.court_number'))}:</b> ${courtNumberPrint(row)}</div>
-    <div class="kv"><b>${escPrint(t('fields.case_subject'))}:</b> ${escPrint(row.title || row.case_type_name || '')}</div>
+    <div class="kv"><b>${escPrint(t('fields.case_subject'))}:</b> ${escPrint(subjectWithDetail({ ...row, case_title: row.title, case_description: row.description }) || row.case_type_name || '')}</div>
     <div class="kv"><b>${escPrint(t('printKit.court'))}:</b> ${escPrint(row.court || '')} — <b>${escPrint(t('printKit.circuit'))}:</b> ${escPrint(row.circuit || '')}</div>
     <div class="kv"><b>${escPrint(t('fields.capacity_first'))}:</b> ${escPrint(row.capacity_first || '')} — <b>${escPrint(t('fields.status'))}:</b> ${escPrint(printVal('status', row.status, lang, t))}</div>
     <div class="kv"><b>${escPrint(t('fields.lawyer_id'))}:</b> ${escPrint(row.lawyer_name || '')}</div>
